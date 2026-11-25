@@ -1,0 +1,2636 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PicoRV Lab</title>
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --panel2: #f0f2f5; --border: #d9dde3; --text: #1d2330; --muted: #6b7383;
+  --accent: #2f6fde; --accent-text: #fff; --ok: #1f8a4c; --warn: #b7791f; --err: #c53030; --pc: #fff3bf; --pc-border: #f2c94c;
+  --sel: #dbe7ff; --changed: #ffe58f; --code-bg: #ffffff; --gutter: #f3f4f6;
+  --tok-com: #8a929e; --tok-dir: #9c36b5; --tok-ins: #1c5bd6; --tok-reg: #b35c00; --tok-num: #0a7d6a; --tok-str: #a3362b; --tok-lbl: #2b8a3e;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --lh: 20px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #15181e; --panel: #1d2129; --panel2: #252a34; --border: #343b48; --text: #e3e7ee; --muted: #949db0;
+  --accent: #5b8ff0; --pc: #4a4120; --pc-border: #9c8226; --sel: #26364f; --changed: #5c4b12; --code-bg: #191c23; --gutter: #1f232b;
+  --tok-com: #6f7889; --tok-dir: #d08ff0; --tok-ins: #79a8ff; --tok-reg: #f0a35e; --tok-num: #5fd1b5; --tok-str: #f28b82; --tok-lbl: #7fd08a;
+} }
+:root[data-theme="dark"] {
+  --bg: #15181e; --panel: #1d2129; --panel2: #252a34; --border: #343b48; --text: #e3e7ee; --muted: #949db0;
+  --accent: #5b8ff0; --pc: #4a4120; --pc-border: #9c8226; --sel: #26364f; --changed: #5c4b12; --code-bg: #191c23; --gutter: #1f232b;
+  --tok-com: #6f7889; --tok-dir: #d08ff0; --tok-ins: #79a8ff; --tok-reg: #f0a35e; --tok-num: #5fd1b5; --tok-str: #f28b82; --tok-lbl: #7fd08a;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; display: flex; flex-direction: column; }
+button, select, input { font: inherit; color: inherit; }
+button { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 5px 11px; cursor: pointer; white-space: nowrap; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: .45; cursor: default; }
+button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+button.danger { color: var(--err); }
+select, input[type=text], input[type=number] { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; }
+kbd { font: 11px var(--mono); border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; color: var(--muted); }
+header { display: flex; align-items: center; gap: 14px; padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.brand { font-weight: 700; font-size: 16px; letter-spacing: .2px; }
+.brand small { font-weight: 400; color: var(--muted); font-size: 12px; margin-left: 6px; }
+nav.tabs { display: flex; gap: 2px; background: var(--panel2); padding: 3px; border-radius: 8px; }
+nav.tabs button { border: 0; background: transparent; padding: 5px 14px; border-radius: 6px; }
+nav.tabs button.active { background: var(--panel); box-shadow: 0 1px 2px rgba(0,0,0,.15); font-weight: 600; }
+.spacer { flex: 1; }
+.conn { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); display: inline-block; }
+.dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.err { background: var(--err); }
+#banner { padding: 8px 14px; background: #fff4e5; color: #7a4b00; border-bottom: 1px solid #f0c987; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+#banner.err { background: #fde8e8; color: #8a1c1c; border-color: #f3b4b4; }
+@media (prefers-color-scheme: dark) { #banner { background: #3a2c12; color: #f5d08a; border-color: #6b5220; } #banner.err { background: #3d1d1d; color: #f5b5b5; border-color: #6e2c2c; } }
+main { flex: 1; min-height: 0; display: flex; }
+main > section { flex: 1; min-width: 0; min-height: 0; display: none; flex-direction: column; }
+main > section.active { display: flex; }
+.toolbar { display: flex; gap: 8px; align-items: center; padding: 8px 14px; flex-wrap: wrap; border-bottom: 1px solid var(--border); background: var(--panel); }
+.hint { color: var(--muted); font-size: 12px; }
+
+/* ---- editor ---- */
+.editor-wrap { flex: 1; min-height: 0; display: flex; background: var(--code-bg); position: relative; overflow: hidden; }
+.gutter { width: 58px; flex: none; background: var(--gutter); border-right: 1px solid var(--border); overflow: hidden; position: relative; user-select: none; }
+.gutter-inner { position: absolute; left: 0; right: 0; top: 0; }
+.gl { height: var(--lh); line-height: var(--lh); font: 12px/var(--lh) var(--mono); color: var(--muted); text-align: right; padding-right: 8px; cursor: pointer; position: relative; }
+.gl:hover { color: var(--text); }
+.gl.bp::before { content: ""; position: absolute; left: 6px; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: var(--err); }
+.gl.bp.nocode::before { background: transparent; border: 2px solid var(--err); width: 6px; height: 6px; }
+.gl.err { color: var(--err); font-weight: 700; }
+.gl.pcline { background: var(--pc); color: var(--text); }
+.code-area { flex: 1; position: relative; min-width: 0; }
+#hl, #code { position: absolute; inset: 0; margin: 0; padding: 0 12px; border: 0; font-family: var(--mono); font-size: var(--fs, 14px); line-height: var(--lh); white-space: pre; tab-size: 8; letter-spacing: 0; word-spacing: 0; }
+#hl { pointer-events: none; overflow: hidden; color: var(--text); }
+#hl .l { height: var(--lh); }
+#hl .l.err { text-decoration: wavy underline var(--err); text-decoration-skip-ink: none; text-underline-offset: 3px; }
+#hl .l.pcline { background: var(--pc); }
+#code { background: transparent; color: transparent; caret-color: var(--text); resize: none; outline: none; overflow: auto; }
+#code::selection { background: var(--sel); color: transparent; }
+.t-com { color: var(--tok-com); font-style: italic; } .t-dir { color: var(--tok-dir); } .t-ins { color: var(--tok-ins); font-weight: 600; }
+.t-reg { color: var(--tok-reg); } .t-num { color: var(--tok-num); } .t-str { color: var(--tok-str); } .t-lbl { color: var(--tok-lbl); font-weight: 600; }
+.errors { max-height: 28vh; overflow: auto; border-top: 1px solid var(--border); background: var(--panel); font: 13px var(--mono); }
+.errors:empty { display: none; }
+.errors div { padding: 4px 14px; cursor: pointer; color: var(--err); border-bottom: 1px solid var(--panel2); }
+.errors div.warn { color: var(--warn); }
+.errors div:hover { background: var(--panel2); }
+
+/* ---- simulator ---- */
+.status { font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--panel2); font-size: 13px; }
+.status.run { background: #e3f0ff; color: #1c4fa8; } .status.ok { background: #e3f6ea; color: #17673a; }
+.status.err { background: #fde8e8; color: #9b1c1c; } .status.pause { background: #fff4d6; color: #7a5300; }
+@media (prefers-color-scheme: dark) { .status.run { background: #1c2f4d; color: #a9c6ff; } .status.ok { background: #183a26; color: #93e0b0; } .status.err { background: #451d1d; color: #f6b0b0; } .status.pause { background: #3f3215; color: #f4d27a; } }
+.stats { font: 12px var(--mono); color: var(--muted); }
+.stats b { color: var(--text); font-weight: 600; }
+.sim-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(380px, 34%); }
+.pane { min-height: 0; display: flex; flex-direction: column; border-right: 1px solid var(--border); background: var(--panel); }
+.pane-head { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--border); font-size: 13px; flex-wrap: wrap; }
+.pane-head .title { font-weight: 600; }
+.scroll { flex: 1; min-height: 0; overflow: auto; }
+table.grid { border-collapse: collapse; width: 100%; font: 12.5px var(--mono); }
+table.grid th { position: sticky; top: 0; background: var(--panel2); text-align: left; font-weight: 600; padding: 4px 8px; border-bottom: 1px solid var(--border); z-index: 1; font-family: system-ui, sans-serif; font-size: 12px; }
+table.grid td { padding: 1px 8px; border-bottom: 1px solid var(--panel2); white-space: pre; }
+#listing tr.pc td { background: var(--pc); box-shadow: inset 0 1px var(--pc-border), inset 0 -1px var(--pc-border); }
+#listing tr.data td { color: var(--muted); }
+#listing td.bpc { width: 22px; cursor: pointer; text-align: center; color: transparent; }
+#listing td.bpc:hover { color: var(--muted); }
+#listing tr.bp td.bpc { color: var(--err); }
+#listing td.src { color: var(--muted); }
+#listing .lbl { color: var(--tok-lbl); font-weight: 600; }
+.side { display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
+.subtabs { display: flex; gap: 2px; }
+.subtabs button { padding: 3px 10px; font-size: 12.5px; }
+.subtabs button.active { background: var(--panel2); font-weight: 600; }
+#regs td.v, #mem td.w { cursor: text; }
+#regs tr.changed td.v, #mem td.changed { background: var(--changed); }
+#regs td.n { color: var(--muted); }
+#mem td.a { color: var(--muted); }
+#mem td.asc { color: var(--muted); }
+#mem td.ro { color: var(--muted); cursor: default; }
+td input.edit { width: 100%; font: inherit; padding: 0 2px; border: 1px solid var(--accent); border-radius: 3px; background: var(--panel); }
+.console-pane { height: 30%; min-height: 110px; display: flex; flex-direction: column; border-top: 1px solid var(--border); background: var(--panel); }
+#console { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 6px 12px; font: 13px/1.45 var(--mono); white-space: pre-wrap; word-break: break-word; }
+#console .m-info { color: var(--muted); } #console .m-warn { color: var(--warn); } #console .m-error { color: var(--err); font-weight: 600; }
+#console .m-sys { color: var(--accent); }
+.badge { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--panel2); color: var(--muted); }
+.badge.warn { background: #fff4d6; color: #7a5300; }
+
+/* ---- help ---- */
+#tab-help { overflow: auto; }
+.help { max-width: 980px; margin: 0 auto; padding: 18px 22px 60px; }
+.help h2 { margin-top: 32px; border-bottom: 1px solid var(--border); padding-bottom: 4px; }
+.help h3 { margin-top: 22px; }
+.help code, .help pre { font-family: var(--mono); font-size: 12.5px; }
+.help pre { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; overflow: auto; }
+.help table { border-collapse: collapse; width: 100%; margin: 8px 0; font-size: 13px; }
+.help th, .help td { border: 1px solid var(--border); padding: 4px 8px; text-align: left; vertical-align: top; }
+.help th { background: var(--panel2); }
+.help td code { white-space: nowrap; }
+.help .toc { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.help .note { background: var(--panel); border-left: 3px solid var(--accent); padding: 8px 12px; margin: 10px 0; }
+
+dialog { border: 1px solid var(--border); border-radius: 10px; background: var(--panel); color: var(--text); max-width: 460px; width: 92vw; }
+dialog::backdrop { background: rgba(0,0,0,.35); }
+dialog label { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 10px 0; }
+dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+#toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #222; color: #fff; padding: 8px 14px; border-radius: 8px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90vw; z-index: 50; }
+#toast.show { opacity: .95; }
+
+@media (max-width: 860px) {
+  .sim-grid { grid-template-columns: 1fr; grid-template-rows: minmax(160px, 1fr) minmax(220px, 1fr); }
+  .pane { border-right: 0; border-bottom: 1px solid var(--border); }
+  .console-pane { height: 26%; }
+  .brand small { display: none; }
+  .hide-narrow { display: none; }
+  header { gap: 8px; padding: 6px 10px; }
+  .toolbar { padding: 6px 10px; gap: 6px; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">PicoRV Lab<small>RISC-V on the real Hazard3 core</small></div>
+  <nav class="tabs">
+    <button data-tab="editor" class="active">Editor</button>
+    <button data-tab="sim">Simulator</button>
+    <button data-tab="help">Help</button>
+  </nav>
+  <div class="spacer"></div>
+  <div class="conn" id="conn"><span class="dot"></span><span id="connText">connecting...</span></div>
+  <button id="btnSettings" title="Settings">Settings</button>
+</header>
+<div id="banner" hidden></div>
+<main>
+  <section id="tab-editor" class="active">
+    <div class="toolbar">
+      <button id="btnAssemble" class="primary" title="Ctrl+Enter">Assemble &amp; Simulate</button>
+      <select id="examples"><option value="">Examples...</option></select>
+      <button id="btnOpen">Open .s</button>
+      <button id="btnDownload">Download .s</button>
+      <input type="file" id="fileInput" accept=".s,.S,.asm,.txt" hidden>
+      <span class="hint hide-narrow">Click a line number to set a breakpoint. <kbd>Ctrl</kbd>+<kbd>Enter</kbd> assembles.</span>
+    </div>
+    <div class="editor-wrap" id="editorWrap">
+      <div class="gutter" id="gutter"><div class="gutter-inner" id="gutterInner"></div></div>
+      <div class="code-area">
+        <pre id="hl" aria-hidden="true"></pre>
+        <textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off"></textarea>
+      </div>
+    </div>
+    <div class="errors" id="asmErrors"></div>
+  </section>
+
+  <section id="tab-sim">
+    <div class="toolbar">
+      <button id="btnRun" class="primary" title="F5">Run</button>
+      <button id="btnStep" title="F10">Step</button>
+      <button id="btnPrev" title="Shift+F10">Prev</button>
+      <button id="btnReset" title="Reload the program">Reset</button>
+      <button id="btnStop" class="danger" title="Esc">Stop</button>
+      <span class="status" id="status">No program</span>
+      <span class="badge warn" id="staleBadge" hidden>source changed - reassemble</span>
+      <span class="stats" id="stats"></span>
+    </div>
+    <div class="sim-grid">
+      <div class="pane">
+        <div class="pane-head"><span class="title">Program</span><span class="hint" id="progInfo"></span></div>
+        <div class="scroll" id="listingScroll">
+          <table class="grid" id="listing"><thead><tr><th title="Breakpoint"></th><th>Address</th><th>Machine code</th><th>Basic code</th><th>Source</th></tr></thead><tbody></tbody></table>
+        </div>
+      </div>
+      <div class="side">
+        <div class="pane-head">
+          <div class="subtabs"><button data-side="regs" class="active">Registers</button><button data-side="mem">Memory</button></div>
+          <span class="spacer"></span>
+          <select id="regFmt" title="Register display">
+            <option value="hex">Hex</option><option value="dec">Decimal</option><option value="udec">Unsigned</option><option value="ascii">ASCII</option>
+          </select>
+        </div>
+        <div class="scroll" id="regsPane"><table class="grid" id="regs"><tbody></tbody></table></div>
+        <div class="scroll" id="memPane" hidden>
+          <div class="pane-head" style="position:sticky;top:0;background:var(--panel);z-index:2">
+            <input type="text" id="memAddr" size="11" title="Address (hex) or label" placeholder="address/label">
+            <button data-mem="text">Text</button><button data-mem="data">Data</button><button data-mem="heap">Heap</button><button data-mem="sp">sp</button>
+            <button id="memUp" title="Previous 256 bytes">&uarr;</button><button id="memDown" title="Next 256 bytes">&darr;</button>
+          </div>
+          <table class="grid" id="mem"><thead><tr><th>Address</th><th>+0</th><th>+4</th><th>+8</th><th>+c</th><th class="hide-narrow">ASCII</th></tr></thead><tbody></tbody></table>
+        </div>
+      </div>
+    </div>
+    <div class="console-pane">
+      <div class="pane-head"><span class="title">Console</span><span class="spacer"></span><button id="btnClear">Clear</button></div>
+      <pre id="console"></pre>
+    </div>
+  </section>
+
+  <section id="tab-help"><div class="help" id="help"></div></section>
+</main>
+
+<dialog id="settingsDlg">
+  <h3 style="margin-top:0">Settings</h3>
+  <label>Run time limit (seconds, 0 = none) <input type="number" id="setLimit" min="0" max="3600" style="width:90px"></label>
+  <label>Start at <code>main</code> if it exists <input type="checkbox" id="setMain"></label>
+  <label>Back-step history (steps) <input type="number" id="setHist" min="100" max="200000" style="width:90px"></label>
+  <label>Editor font size <input type="number" id="setFont" min="10" max="24" style="width:90px"></label>
+  <label>Theme <select id="setTheme"><option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+  <label>Pico address (only when opening this page from a file) <input type="text" id="setHost" placeholder="192.168.4.1" style="width:150px"></label>
+  <div class="hint" id="aboutLine"></div>
+  <div class="row"><button id="btnResetCore">Restart core 1</button><span class="spacer"></span><button id="setClose" class="primary">Done</button></div>
+</dialog>
+<div id="toast"></div>
+
+<script>
+/*ASM-BEGIN*/
+/* ===========================================================================
+ * RISC-V assembler (RV32I + M, A, Zicsr, Zifencei, Zba, Zbb, Zbs, Zbkb)
+ * Venus-flavoured syntax. Produces 32-bit instructions only (no compression).
+ * ========================================================================= */
+const RVASM = (() => {
+  'use strict';
+
+  const ABI = ['zero','ra','sp','gp','tp','t0','t1','t2','s0','s1','a0','a1','a2','a3','a4','a5',
+               'a6','a7','s2','s3','s4','s5','s6','s7','s8','s9','s10','s11','t3','t4','t5','t6'];
+  const REGS = Object.create(null);
+  ABI.forEach((n, i) => { REGS[n] = i; REGS['x' + i] = i; });
+  REGS.fp = 8;
+
+  const CSRS = {
+    cycle: 0xC00, time: 0xC01, instret: 0xC02, cycleh: 0xC80, timeh: 0xC81, instreth: 0xC82,
+    mstatus: 0x300, misa: 0x301, mie: 0x304, mtvec: 0x305, mcounteren: 0x306, mscratch: 0x340,
+    mepc: 0x341, mcause: 0x342, mtval: 0x343, mip: 0x344, mcycle: 0xB00, minstret: 0xB02,
+    mcycleh: 0xB80, minstreth: 0xB82, mvendorid: 0xF11, marchid: 0xF12, mimpid: 0xF13, mhartid: 0xF14,
+  };
+
+  class AsmError extends Error {
+    constructor(msg, line) { super(msg); this.line = line; }
+  }
+
+  /* ---- instruction table ------------------------------------------------ */
+  // fmt: R I SH U1 L S B J JALR U SYS CSR CSRI LR SC AMO FENCE
+  const T = Object.create(null);
+  function def(name, fmt, enc, ext, desc, ex) { T[name] = { name, fmt, ...enc, ext, desc, ex }; }
+  const OP = 0x33, OPI = 0x13;
+  // RV32I
+  def('lui', 'U', { op: 0x37 }, 'I', 'Load upper immediate: rd = imm << 12', 'lui t0, 0x12345');
+  def('auipc', 'U', { op: 0x17 }, 'I', 'Add upper immediate to pc: rd = pc + (imm << 12)', 'auipc t0, 0');
+  def('jal', 'J', { op: 0x6f }, 'I', 'Jump and link: rd = pc + 4; pc = label', 'jal ra, func');
+  def('jalr', 'JALR', { op: 0x67, f3: 0 }, 'I', 'Jump and link register: rd = pc + 4; pc = (rs1 + imm) & ~1', 'jalr ra, 0(t0)');
+  [['beq',0,'=='],['bne',1,'!='],['blt',4,'< (signed)'],['bge',5,'>= (signed)'],['bltu',6,'< (unsigned)'],['bgeu',7,'>= (unsigned)']]
+    .forEach(([n, f3, d]) => def(n, 'B', { op: 0x63, f3 }, 'I', `Branch if rs1 ${d} rs2`, `${n} t0, t1, loop`));
+  [['lb',0,'byte, sign-extended'],['lh',1,'halfword, sign-extended'],['lw',2,'word'],['lbu',4,'byte, zero-extended'],['lhu',5,'halfword, zero-extended']]
+    .forEach(([n, f3, d]) => def(n, 'L', { op: 0x03, f3 }, 'I', `Load ${d}: rd = mem[rs1 + imm]`, `${n} t0, 4(sp)`));
+  [['sb',0,'low byte'],['sh',1,'low halfword'],['sw',2,'word']]
+    .forEach(([n, f3, d]) => def(n, 'S', { op: 0x23, f3 }, 'I', `Store ${d} of rs2: mem[rs1 + imm] = rs2`, `${n} t0, 4(sp)`));
+  [['addi',0,'rd = rs1 + imm'],['slti',2,'rd = (rs1 < imm) ? 1 : 0 (signed)'],['sltiu',3,'rd = (rs1 < imm) ? 1 : 0 (unsigned)'],
+   ['xori',4,'rd = rs1 ^ imm'],['ori',6,'rd = rs1 | imm'],['andi',7,'rd = rs1 & imm']]
+    .forEach(([n, f3, d]) => def(n, 'I', { op: OPI, f3 }, 'I', d, `${n} t0, t1, 10`));
+  def('slli', 'SH', { op: OPI, f3: 1, f7: 0x00 }, 'I', 'Shift left logical by constant', 'slli t0, t1, 2');
+  def('srli', 'SH', { op: OPI, f3: 5, f7: 0x00 }, 'I', 'Shift right logical by constant (fills with 0)', 'srli t0, t1, 2');
+  def('srai', 'SH', { op: OPI, f3: 5, f7: 0x20 }, 'I', 'Shift right arithmetic by constant (copies sign bit)', 'srai t0, t1, 2');
+  [['add',0,0,'rd = rs1 + rs2'],['sub',0x20,0,'rd = rs1 - rs2'],['sll',0,1,'rd = rs1 << rs2[4:0]'],
+   ['slt',0,2,'rd = (rs1 < rs2) ? 1 : 0 (signed)'],['sltu',0,3,'rd = (rs1 < rs2) ? 1 : 0 (unsigned)'],
+   ['xor',0,4,'rd = rs1 ^ rs2'],['srl',0,5,'rd = rs1 >> rs2[4:0] (logical)'],['sra',0x20,5,'rd = rs1 >> rs2[4:0] (arithmetic)'],
+   ['or',0,6,'rd = rs1 | rs2'],['and',0,7,'rd = rs1 & rs2']]
+    .forEach(([n, f7, f3, d]) => def(n, 'R', { op: OP, f3, f7 }, 'I', d, `${n} t0, t1, t2`));
+  def('fence', 'FENCE', { op: 0x0f, f3: 0 }, 'I', 'Order memory accesses (no-op on Hazard3 for normal memory)', 'fence');
+  def('fence.i', 'SYS', { word: 0x0000100f }, 'Zifencei', 'Synchronise instruction fetch with earlier stores', 'fence.i');
+  def('ecall', 'SYS', { word: 0x00000073 }, 'I', 'Environment call: ask the system for a service (a0 = ecall number)', 'ecall');
+  def('ebreak', 'SYS', { word: 0x00100073 }, 'I', 'Breakpoint: pauses the program here (Run continues after it)', 'ebreak');
+  def('wfi', 'SYS', { word: 0x10500073 }, 'Priv', 'Wait for interrupt (privileged: traps in user mode)', 'wfi');
+  def('mret', 'SYS', { word: 0x30200073 }, 'Priv', 'Return from machine-mode trap (privileged: traps in user mode)', 'mret');
+  // M
+  [['mul',0,'rd = (rs1 * rs2)[31:0]'],['mulh',1,'rd = (rs1 * rs2)[63:32], signed x signed'],['mulhsu',2,'rd = (rs1 * rs2)[63:32], signed x unsigned'],
+   ['mulhu',3,'rd = (rs1 * rs2)[63:32], unsigned x unsigned'],['div',4,'rd = rs1 / rs2 (signed; /0 gives -1)'],['divu',5,'rd = rs1 / rs2 (unsigned; /0 gives 0xFFFFFFFF)'],
+   ['rem',6,'rd = rs1 % rs2 (signed; %0 gives rs1)'],['remu',7,'rd = rs1 % rs2 (unsigned; %0 gives rs1)']]
+    .forEach(([n, f3, d]) => def(n, 'R', { op: OP, f3, f7: 1 }, 'M', d, `${n} t0, t1, t2`));
+  // A
+  def('lr.w', 'LR', { op: 0x2f, f3: 2, f5: 0x02 }, 'A', 'Load reserved: rd = mem[rs1], and reserve the address', 'lr.w t0, (a0)');
+  def('sc.w', 'SC', { op: 0x2f, f3: 2, f5: 0x03 }, 'A', 'Store conditional: if reserved, mem[rs1] = rs2 and rd = 0, else rd = 1', 'sc.w t1, t2, (a0)');
+  [['amoswap.w',0x01,'swap'],['amoadd.w',0x00,'add'],['amoxor.w',0x04,'xor'],['amoand.w',0x0c,'and'],['amoor.w',0x08,'or'],
+   ['amomin.w',0x10,'signed min'],['amomax.w',0x14,'signed max'],['amominu.w',0x18,'unsigned min'],['amomaxu.w',0x1c,'unsigned max']]
+    .forEach(([n, f5, d]) => def(n, 'AMO', { op: 0x2f, f3: 2, f5 }, 'A', `Atomic ${d}: rd = mem[rs1]; mem[rs1] = rd ${d} rs2`, `${n} t0, t1, (a0)`));
+  // Zicsr
+  [['csrrw',1,'rd = csr; csr = rs1'],['csrrs',2,'rd = csr; csr |= rs1'],['csrrc',3,'rd = csr; csr &= ~rs1']]
+    .forEach(([n, f3, d]) => def(n, 'CSR', { op: 0x73, f3 }, 'Zicsr', `${d} (user mode may only read cycle/instret)`, `${n} t0, cycle, x0`));
+  [['csrrwi',5,'rd = csr; csr = uimm'],['csrrsi',6,'rd = csr; csr |= uimm'],['csrrci',7,'rd = csr; csr &= ~uimm']]
+    .forEach(([n, f3, d]) => def(n, 'CSRI', { op: 0x73, f3 }, 'Zicsr', d, `${n} t0, cycle, 0`));
+  // Zba
+  [['sh1add',2,1],['sh2add',4,2],['sh3add',6,3]]
+    .forEach(([n, f3, s]) => def(n, 'R', { op: OP, f3, f7: 0x10 }, 'Zba', `rd = (rs1 << ${s}) + rs2 (array indexing)`, `${n} t0, t1, t2`));
+  // Zbb
+  [['andn',0x20,7,'rd = rs1 & ~rs2'],['orn',0x20,6,'rd = rs1 | ~rs2'],['xnor',0x20,4,'rd = ~(rs1 ^ rs2)'],
+   ['max',0x05,6,'rd = signed max(rs1, rs2)'],['maxu',0x05,7,'rd = unsigned max(rs1, rs2)'],
+   ['min',0x05,4,'rd = signed min(rs1, rs2)'],['minu',0x05,5,'rd = unsigned min(rs1, rs2)'],
+   ['rol',0x30,1,'rd = rs1 rotated left by rs2[4:0]'],['ror',0x30,5,'rd = rs1 rotated right by rs2[4:0]']]
+    .forEach(([n, f7, f3, d]) => def(n, 'R', { op: OP, f3, f7 }, 'Zbb', d, `${n} t0, t1, t2`));
+  [['clz',0x600,1,'count leading zero bits'],['ctz',0x601,1,'count trailing zero bits'],['cpop',0x602,1,'count set bits (population count)'],
+   ['sext.b',0x604,1,'sign-extend the low byte'],['sext.h',0x605,1,'sign-extend the low halfword'],
+   ['orc.b',0x287,5,'each byte becomes 0xFF if it was nonzero, else 0x00'],['rev8',0x698,5,'reverse the byte order (endianness swap)']]
+    .forEach(([n, imm, f3, d]) => def(n, 'U1', { op: OPI, f3, imm }, n === 'rev8' ? 'Zbb/Zbkb' : 'Zbb', `rd = ${d} of rs1`, `${n} t0, t1`));
+  def('zext.h', 'U1', { op: OP, f3: 4, imm: 0x080 }, 'Zbb', 'rd = zero-extend the low halfword of rs1', 'zext.h t0, t1');
+  def('rori', 'SH', { op: OPI, f3: 5, f7: 0x30 }, 'Zbb', 'rd = rs1 rotated right by a constant', 'rori t0, t1, 8');
+  // Zbs
+  [['bclr',0x24,1,'clear bit rs2[4:0] of rs1'],['bext',0x24,5,'extract bit rs2[4:0] of rs1 (0 or 1)'],
+   ['binv',0x34,1,'invert bit rs2[4:0] of rs1'],['bset',0x14,1,'set bit rs2[4:0] of rs1']]
+    .forEach(([n, f7, f3, d]) => {
+      def(n, 'R', { op: OP, f3, f7 }, 'Zbs', `rd = ${d}`, `${n} t0, t1, t2`);
+      def(n + 'i', 'SH', { op: OPI, f3, f7 }, 'Zbs', `rd = ${d.replace('rs2[4:0]', 'shamt')}`, `${n}i t0, t1, 3`);
+    });
+  // Zbkb
+  def('pack', 'R', { op: OP, f3: 4, f7: 0x04 }, 'Zbkb', 'rd = (rs2[15:0] << 16) | rs1[15:0]', 'pack t0, t1, t2');
+  def('packh', 'R', { op: OP, f3: 7, f7: 0x04 }, 'Zbkb', 'rd = (rs2[7:0] << 8) | rs1[7:0]', 'packh t0, t1, t2');
+  def('brev8', 'U1', { op: OPI, f3: 5, imm: 0x687 }, 'Zbkb', 'rd = reverse the bits inside each byte of rs1', 'brev8 t0, t1');
+  def('zip', 'U1', { op: OPI, f3: 1, imm: 0x08f }, 'Zbkb', 'rd = interleave the low and high halves of rs1', 'zip t0, t1');
+  def('unzip', 'U1', { op: OPI, f3: 5, imm: 0x08f }, 'Zbkb', 'rd = de-interleave even/odd bits of rs1', 'unzip t0, t1');
+
+  const PSEUDO_DOC = [
+    ['nop', 'addi x0, x0, 0', 'Do nothing'],
+    ['li rd, imm', 'addi / lui+addi', 'Load any 32-bit constant'],
+    ['la rd, label', 'auipc+addi', 'Load the address of a label'],
+    ['mv rd, rs', 'addi rd, rs, 0', 'Copy a register'],
+    ['not rd, rs', 'xori rd, rs, -1', 'Bitwise NOT'],
+    ['neg rd, rs', 'sub rd, x0, rs', 'Negate'],
+    ['seqz rd, rs', 'sltiu rd, rs, 1', 'rd = (rs == 0)'],
+    ['snez rd, rs', 'sltu rd, x0, rs', 'rd = (rs != 0)'],
+    ['sltz rd, rs', 'slt rd, rs, x0', 'rd = (rs < 0)'],
+    ['sgtz rd, rs', 'slt rd, x0, rs', 'rd = (rs > 0)'],
+    ['zext.b rd, rs', 'andi rd, rs, 255', 'Zero-extend the low byte'],
+    ['beqz / bnez rs, label', 'beq / bne rs, x0, label', 'Branch if zero / nonzero'],
+    ['blez / bgez / bltz / bgtz rs, label', 'bge / blt with x0', 'Compare with zero'],
+    ['bgt / ble / bgtu / bleu rs, rt, label', 'blt / bge with operands swapped', 'Extra comparisons'],
+    ['j label', 'jal x0, label', 'Jump'],
+    ['jal label', 'jal ra, label', 'Call (link in ra)'],
+    ['jr rs', 'jalr x0, 0(rs)', 'Jump to address in register'],
+    ['jalr rs', 'jalr ra, 0(rs)', 'Call address in register'],
+    ['ret', 'jalr x0, 0(ra)', 'Return from function'],
+    ['call label', 'auipc ra + jalr ra', 'Call a function anywhere'],
+    ['tail label', 'auipc t1 + jalr x0', 'Tail call (jump, no link)'],
+    ['lw rd, label', 'auipc rd + lw rd', 'Load from a label (also lb lh lbu lhu)'],
+    ['sw rs, label, rt', 'auipc rt + sw rs', 'Store to a label using temp rt (also sb sh)'],
+    ['csrr rd, csr', 'csrrs rd, csr, x0', 'Read a CSR'],
+    ['csrw / csrs / csrc csr, rs', 'csrrw / csrrs / csrrc x0, csr, rs', 'Write / set / clear CSR bits'],
+    ['rdcycle rd / rdcycleh rd', 'csrrs rd, cycle(h), x0', 'Read the real Hazard3 cycle counter'],
+    ['rdinstret rd / rdinstreth rd', 'csrrs rd, instret(h), x0', 'Read instructions retired'],
+  ];
+  const PSEUDOS = new Set(['nop','li','la','lla','mv','not','neg','seqz','snez','sltz','sgtz','zext.b','beqz','bnez','blez','bgez',
+    'bltz','bgtz','bgt','ble','bgtu','bleu','j','jr','ret','call','tail','csrr','csrw','csrs','csrc','csrwi','csrsi','csrci',
+    'rdcycle','rdcycleh','rdinstret','rdinstreth','rdtime','rdtimeh']);
+  const DIRECTIVES = ['.text','.data','.rodata','.bss','.section','.globl','.global','.word','.half','.short','.byte','.dword',
+    '.ascii','.asciz','.asciiz','.string','.space','.zero','.skip','.align','.p2align','.balign','.equ','.set','.eqv'];
+
+  /* ---- lexing helpers ---------------------------------------------------- */
+  function stripComment(s) {
+    let q = null;
+    for (let i = 0; i < s.length; i++) {
+      const c = s[i];
+      if (q) {
+        if (c === '\\') { i++; continue; }
+        if (c === q) q = null;
+      } else if (c === '"' || c === "'") {
+        // a quote after a digit or letter is not a char literal start in practice, keep simple
+        q = c;
+      } else if (c === '#') {
+        return s.slice(0, i);
+      } else if (c === '/' && s[i + 1] === '/') {
+        return s.slice(0, i);
+      }
+    }
+    return s;
+  }
+
+  function splitArgs(s) {
+    const out = [];
+    let depth = 0, q = null, cur = '';
+    for (let i = 0; i < s.length; i++) {
+      const c = s[i];
+      if (q) {
+        cur += c;
+        if (c === '\\' && i + 1 < s.length) { cur += s[++i]; continue; }
+        if (c === q) q = null;
+        continue;
+      }
+      if (c === '"' || c === "'") { q = c; cur += c; continue; }
+      if (c === '(') depth++;
+      if (c === ')') depth--;
+      if (c === ',' && depth === 0) { out.push(cur.trim()); cur = ''; continue; }
+      cur += c;
+    }
+    if (cur.trim() !== '' || out.length) out.push(cur.trim());
+    return out;
+  }
+
+  function parseString(tok, line) {
+    tok = tok.trim();
+    if (tok.length < 2 || tok[0] !== '"' || tok[tok.length - 1] !== '"')
+      throw new AsmError(`Expected a "quoted string", got ${tok || 'nothing'}`, line);
+    const bytes = [];
+    const s = tok.slice(1, -1);
+    for (let i = 0; i < s.length; i++) {
+      let c = s[i];
+      if (c === '\\') {
+        const n = s[++i];
+        const map = { n: 10, t: 9, r: 13, '0': 0, '\\': 92, '"': 34, "'": 39, a: 7, b: 8, f: 12, v: 11, e: 27 };
+        if (n === 'x') {
+          const h = s.slice(i + 1, i + 3);
+          if (!/^[0-9a-fA-F]{1,2}$/.test(h)) throw new AsmError('Bad \\x escape in string', line);
+          bytes.push(parseInt(h, 16)); i += h.length; continue;
+        }
+        if (!(n in map)) throw new AsmError(`Unknown escape \\${n} in string`, line);
+        bytes.push(map[n]);
+        continue;
+      }
+      const code = c.codePointAt(0);
+      if (code > 0xffff) i++;
+      if (code < 0x80) bytes.push(code);
+      else for (const b of new TextEncoder().encode(String.fromCodePoint(code))) bytes.push(b);
+    }
+    return bytes;
+  }
+
+  /* ---- expressions --------------------------------------------------------
+   * Integer expressions with labels, + - * / % << >> & | ^ ~ ( ),
+   * character literals, and %hi() %lo() %pcrel_hi() %pcrel_lo().
+   * env.sym(name) returns a number or undefined (unknown yet). */
+  function tokenizeExpr(s, line, env) {
+    const toks = [];
+    let i = 0;
+    while (i < s.length) {
+      const c = s[i];
+      if (/\s/.test(c)) { i++; continue; }
+      let m;
+      if ((m = /^([0-9]+)([bf])(?![A-Za-z0-9_])/.exec(s.slice(i)))) {   // GNU local label ref: 1b / 1f
+        const name = env && env.local ? env.local(m[1], m[2]) : undefined;
+        if (!name) throw new AsmError(`No local label "${m[1]}:" ${m[2] === 'b' ? 'before' : 'after'} this line`, line);
+        toks.push({ t: 'id', v: name }); i += m[0].length; continue;
+      }
+      if ((m = /^%(hi|lo|pcrel_hi|pcrel_lo)\b/.exec(s.slice(i)))) { toks.push({ t: 'fn', v: m[1] }); i += m[0].length; continue; }
+      if ((m = /^(0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|[0-9][0-9_]*)/.exec(s.slice(i)))) {
+        const txt = m[1].replace(/_/g, '');
+        let v;
+        if (/^0[xX]/.test(txt)) v = parseInt(txt.slice(2), 16);
+        else if (/^0[bB]/.test(txt)) v = parseInt(txt.slice(2), 2);
+        else if (/^0[oO]/.test(txt)) v = parseInt(txt.slice(2), 8);
+        else v = parseInt(txt, 10);
+        if (!Number.isFinite(v) || v > 0xffffffffffff) throw new AsmError(`Number ${m[1]} is too large`, line);
+        if (/^[A-Za-z_]/.test(s.slice(i + m[0].length))) throw new AsmError(`Bad number "${s.slice(i).split(/[\s,()]/)[0]}"`, line);
+        toks.push({ t: 'num', v }); i += m[0].length; continue;
+      }
+      if (c === "'") {
+        let j = i + 1, v;
+        if (s[j] === '\\') {
+          const map = { n: 10, t: 9, r: 13, '0': 0, '\\': 92, "'": 39, '"': 34 };
+          if (!(s[j + 1] in map)) throw new AsmError('Bad character literal', line);
+          v = map[s[j + 1]]; j += 2;
+        } else { v = s.codePointAt(j); j += 1; }
+        if (s[j] !== "'") throw new AsmError('Unterminated character literal', line);
+        toks.push({ t: 'num', v }); i = j + 1; continue;
+      }
+      if ((m = /^[A-Za-z_.$][A-Za-z0-9_.$]*/.exec(s.slice(i)))) { toks.push({ t: 'id', v: m[0] }); i += m[0].length; continue; }
+      if ((m = /^(<<|>>|[-+*/%&|^~()])/.exec(s.slice(i)))) { toks.push({ t: 'op', v: m[1] }); i += m[1].length; continue; }
+      throw new AsmError(`Unexpected "${c}" in expression "${s}"`, line);
+    }
+    return toks;
+  }
+
+  function evalExpr(src, env, line) {
+    const toks = tokenizeExpr(src, line, env);
+    if (!toks.length) throw new AsmError('Missing value', line);
+    let p = 0, usesSym = false, unknown = false;
+    const peek = () => toks[p], next = () => toks[p++];
+    const expect = (v) => { const t = next(); if (!t || t.v !== v) throw new AsmError(`Expected "${v}" in "${src}"`, line); };
+    const prec = { '|': 1, '^': 2, '&': 3, '<<': 4, '>>': 4, '+': 5, '-': 5, '*': 6, '/': 6, '%': 6 };
+    function primary() {
+      const t = next();
+      if (!t) throw new AsmError(`Incomplete expression "${src}"`, line);
+      if (t.t === 'num') return t.v;
+      if (t.t === 'id') {
+        if (t.v in REGS) throw new AsmError(`Register "${t.v}" where a number or label was expected`, line);
+        usesSym = true;
+        const v = env.sym(t.v);
+        if (v === undefined) { unknown = true; env.ref && env.ref(t.v); return 0; }
+        return v;
+      }
+      if (t.t === 'fn') {
+        expect('(');
+        const inner = binary(0);
+        expect(')');
+        usesSym = true;
+        if (unknown) return 0;
+        return env.reloc(t.v, inner, src);
+      }
+      if (t.v === '(') { const v = binary(0); expect(')'); return v; }
+      if (t.v === '-') return -primary();
+      if (t.v === '+') return primary();
+      if (t.v === '~') return ~primary();
+      throw new AsmError(`Unexpected "${t.v}" in "${src}"`, line);
+    }
+    function binary(minP) {
+      let lhs = primary();
+      for (;;) {
+        const t = peek();
+        if (!t || t.t !== 'op' || !(t.v in prec) || prec[t.v] < minP) break;
+        next();
+        const rhs = binary(prec[t.v] + 1);
+        switch (t.v) {
+          case '+': lhs = lhs + rhs; break;
+          case '-': lhs = lhs - rhs; break;
+          case '*': lhs = Math.imul(lhs, rhs); break;
+          case '/': if (!unknown && rhs === 0) throw new AsmError('Division by zero', line); lhs = rhs ? Math.trunc(lhs / rhs) : 0; break;
+          case '%': if (!unknown && rhs === 0) throw new AsmError('Division by zero', line); lhs = rhs ? lhs % rhs : 0; break;
+          case '<<': lhs = lhs << rhs; break;
+          case '>>': lhs = lhs >> rhs; break;
+          case '&': lhs = lhs & rhs; break;
+          case '|': lhs = lhs | rhs; break;
+          case '^': lhs = lhs ^ rhs; break;
+        }
+      }
+      return lhs;
+    }
+    const v = binary(0);
+    if (p !== toks.length) throw new AsmError(`Unexpected "${toks[p].v}" in "${src}"`, line);
+    return { v, usesSym, unknown };
+  }
+
+  /* ---- encoders ---------------------------------------------------------- */
+  const u = (x) => x >>> 0;
+  const encR = (f7, rs2, rs1, f3, rd, op) => u((f7 << 25) | (rs2 << 20) | (rs1 << 15) | (f3 << 12) | (rd << 7) | op);
+  const encI = (imm, rs1, f3, rd, op) => u(((imm & 0xfff) << 20) | (rs1 << 15) | (f3 << 12) | (rd << 7) | op);
+  const encS = (imm, rs2, rs1, f3, op) => u((((imm >> 5) & 0x7f) << 25) | (rs2 << 20) | (rs1 << 15) | (f3 << 12) | ((imm & 0x1f) << 7) | op);
+  const encB = (imm, rs2, rs1, f3, op) => u((((imm >> 12) & 1) << 31) | (((imm >> 5) & 0x3f) << 25) | (rs2 << 20) | (rs1 << 15) |
+                                            (f3 << 12) | (((imm >> 1) & 0xf) << 8) | (((imm >> 11) & 1) << 7) | op);
+  const encU = (imm20, rd, op) => u(((imm20 & 0xfffff) << 12) | (rd << 7) | op);
+  const encJ = (imm, rd, op) => u((((imm >> 20) & 1) << 31) | (((imm >> 1) & 0x3ff) << 21) | (((imm >> 11) & 1) << 20) |
+                                  (((imm >> 12) & 0xff) << 12) | (rd << 7) | op);
+
+  const hi20 = (x) => ((x + 0x800) >> 12) & 0xfffff;
+  const lo12 = (x) => ((x << 20) >> 20);
+  const fitsS = (v, bits) => v >= -(2 ** (bits - 1)) && v < 2 ** (bits - 1);
+  const toI32 = (v) => v | 0;
+
+  /* ---- the assembler --------------------------------------------------- */
+  function assemble(source, opts = {}) {
+    const TEXT_BASE = (opts.textBase ?? 0x20010000) >>> 0;
+    const DATA_BASE = (opts.dataBase ?? TEXT_BASE + 0x4000) >>> 0;
+    const MAX_TEXT = opts.maxText || 0x3ffc;
+    const MAX_DATA = opts.maxData || 0x8000;
+    const lines = source.replace(/\r\n?/g, '\n').split('\n');
+    const errors = [];
+    const err = (line, msg) => { if (errors.length < 200) errors.push({ line, msg }); };
+
+    /* parse lines into statements */
+    const stmts = [];
+    const localDefs = [];   // GNU numeric labels "1:"
+    let curIdx = 0;
+    const localRef = (num, dir) => {
+      let found;
+      for (const d of localDefs) {
+        if (d.num !== num) continue;
+        if (dir === 'b' && d.idx <= curIdx) found = d.name;
+        if (dir === 'f' && d.idx > curIdx && !found) found = d.name;
+      }
+      return found;
+    };
+    lines.forEach((raw, idx) => {
+      const line = idx + 1;
+      let s = stripComment(raw).trim();
+      const labels = [];
+      let m;
+      while ((m = /^([A-Za-z_.$][A-Za-z0-9_.$]*|[0-9]+)\s*:(?!=)/.exec(s))) {
+        if (/^[0-9]/.test(m[1])) {
+          const nm = `.L${m[1]}\u0001${localDefs.length}`;
+          localDefs.push({ num: m[1], idx: stmts.length, name: nm });
+          labels.push(nm);
+        } else labels.push(m[1]);
+        s = s.slice(m[0].length).trim();
+      }
+      if (!s && !labels.length) return;
+      let name = '', rest = '';
+      if (s) {
+        m = /^(\S+)\s*(.*)$/.exec(s);
+        name = m[1].toLowerCase();
+        rest = m[2];
+      }
+      stmts.push({ line, labels, name, rest, src: raw.trim() });
+    });
+
+    /* symbols */
+    const syms = Object.create(null);     // name -> {v, line, kind}
+    const symLine = Object.create(null);
+    const symGet = (n) => (n in syms ? syms[n].v : undefined);
+    const relocEnvFor = (pc, pass2) => ({
+      sym: symGet,
+      local: localRef,
+      reloc: (fn, val, src) => {
+        if (fn === 'hi') return hi20(val);
+        if (fn === 'lo') return lo12(val);
+        if (fn === 'pcrel_hi') return hi20(toI32(val - pc));
+        if (fn === 'pcrel_lo') {   // val = address of the auipc
+          const tgt = auipcTargets.get(val >>> 0);
+          if (tgt === undefined) { if (pass2) throw new AsmError(`%pcrel_lo needs the label of an auipc with %pcrel_hi (${src})`, 0); return 0; }
+          return lo12(toI32(tgt - val));
+        }
+        return 0;
+      },
+    });
+    const auipcTargets = new Map();
+
+    const sect = { text: { base: TEXT_BASE, pc: 0, bytes: [] }, data: { base: DATA_BASE, pc: 0, bytes: [] } };
+    const sectOf = (n) => (n === '.text' ? 'text' : 'data');
+
+    function dirSection(st) {
+      if (st.name === '.text') return 'text';
+      if (st.name === '.data' || st.name === '.rodata' || st.name === '.bss' || st.name === '.sdata' || st.name === '.sbss') return 'data';
+      if (st.name === '.section') {
+        const n = splitArgs(st.rest)[0] || '';
+        if (/^\.text/.test(n)) return 'text';
+        return 'data';
+      }
+      return null;
+    }
+
+    /* how many bytes does a statement take? (pass 1) */
+    function sizeOf(st, cur) {
+      const n = st.name;
+      if (n.startsWith('.')) return null; // handled separately
+      if (n === 'li') {
+        const a = splitArgs(st.rest);
+        if (a.length !== 2) return 4;
+        try {
+          const r = evalExpr(a[1], { sym: (s) => (s in syms && syms[s].kind === 'equ' ? syms[s].v : undefined), reloc: () => 0 }, st.line);
+          if (r.unknown) { st.liSize = 8; return 8; }
+          const v = toI32(r.v);
+          st.liSize = (fitsS(v, 12) || lo12(v) === 0) ? 4 : 8;
+          return st.liSize;
+        } catch (e) { st.liSize = 8; return 8; }
+      }
+      if (n === 'la' || n === 'lla' || n === 'call' || n === 'tail') return 8;
+      if (['lb', 'lh', 'lw', 'lbu', 'lhu'].includes(n)) {
+        const a = splitArgs(st.rest);
+        if (a.length === 2 && !/\(.*\)\s*$/.test(a[1]) && !looksNumeric(a[1]) && !(a[1].trim() in REGS)) { st.globalLS = true; return 8; }
+        return 4;
+      }
+      if (['sb', 'sh', 'sw'].includes(n)) {
+        const a = splitArgs(st.rest);
+        if (a.length === 3) { st.globalLS = true; return 8; }
+        return 4;
+      }
+      return 4;
+    }
+    function looksNumeric(s) { return /^[-+~(]*\s*(0x|0b|0o|[0-9]|')/i.test(s.trim()); }
+
+    function dataItemSize(st) {
+      const n = st.name, args = splitArgs(st.rest);
+      switch (n) {
+        case '.word': case '.4byte': case '.long': return { align: 4, size: 4 * args.length };
+        case '.half': case '.short': case '.2byte': return { align: 2, size: 2 * args.length };
+        case '.byte': case '.1byte': return { align: 1, size: args.length };
+        case '.dword': case '.8byte': case '.quad': return { align: 8, size: 8 * args.length };
+        case '.ascii': return { align: 1, size: args.reduce((s, a) => s + parseString(a, st.line).length, 0) };
+        case '.asciz': case '.asciiz': case '.string':
+          return { align: 1, size: args.reduce((s, a) => s + parseString(a, st.line).length + 1, 0) };
+        case '.space': case '.zero': case '.skip': {
+          const r = evalExpr(args[0] || '', { sym: (s) => (s in syms && syms[s].kind === 'equ' ? syms[s].v : undefined), reloc: () => 0 }, st.line);
+          if (r.unknown) throw new AsmError(`${n} size must be a constant defined earlier`, st.line);
+          if (r.v < 0 || r.v > 0x10000) throw new AsmError(`${n} size ${r.v} is out of range`, st.line);
+          return { align: 1, size: r.v };
+        }
+      }
+      return null;
+    }
+
+    function alignArg(st) {
+      const a = splitArgs(st.rest);
+      const r = evalExpr(a[0] || '', { sym: () => undefined, reloc: () => 0 }, st.line);
+      let v = r.v;
+      if (st.name === '.balign') {
+        if (v <= 0 || (v & (v - 1))) throw new AsmError('.balign needs a power of two', st.line);
+        return v;
+      }
+      if (v < 0 || v > 12) throw new AsmError(`${st.name} ${v}: expected 0..12 (alignment is 2^n bytes)`, st.line);
+      return 1 << v;
+    }
+
+    /* ---------------- pass 1: addresses ---------------- */
+    let cur = 'text';
+    const IGNORED = new Set(['.globl', '.global', '.local', '.type', '.size', '.file', '.option', '.attribute', '.ident', '.weak', '.extern', '.loc', '.cfi_startproc', '.cfi_endproc']);
+    for (const st of stmts) {
+      curIdx = stmts.indexOf(st);
+      st.sect = cur;
+      const sec = sect[cur];
+      try {
+        const ds = st.name && dirSection(st);
+        if (ds) { cur = ds; st.sect = cur; st.size = 0; }
+        else if (st.name === '.align' || st.name === '.p2align' || st.name === '.balign') {
+          const al = alignArg(st);
+          st.pad = (al - (sect[cur].pc % al)) % al;
+          st.size = st.pad;
+        } else if (st.name === '.equ' || st.name === '.set' || st.name === '.eqv') {
+          st.size = 0;
+        } else if (st.name.startsWith('.')) {
+          if (IGNORED.has(st.name)) st.size = 0;
+          else {
+            const d = dataItemSize(st);
+            if (!d) throw new AsmError(`Unknown directive ${st.name}`, st.line);
+            st.size = d.size;
+            st.pad = 0;
+            // GNU as doesn't auto-align .word; Venus doesn't either. We warn on misaligned words in pass 2.
+          }
+        } else if (st.name) {
+          st.size = sizeOf(st, cur);
+          if (cur !== 'text') throw new AsmError(`Instruction "${st.name}" is in the .data section (add .text above it)`, st.line);
+          if (sec.pc % 4) throw new AsmError('Instruction is not 4-byte aligned (add .align 2 before it)', st.line);
+        } else st.size = 0;
+      } catch (e) {
+        err(e.line || st.line, e.message);
+        st.size = st.size || 0;
+        st.bad = true;
+      }
+      // labels point at the address after alignment padding
+      const labelAddr = sect[st.sect].base + sect[st.sect].pc + (st.name === '.align' || st.name === '.p2align' || st.name === '.balign' ? 0 : 0);
+      for (const l of st.labels) {
+        if (l in syms) err(st.line, `Label "${l}" is defined twice (first on line ${syms[l].line})`);
+        else if (l in REGS) err(st.line, `"${l}" is a register name and can't be a label`);
+        else syms[l] = { v: labelAddr >>> 0, line: st.line, kind: 'label', sect: st.sect };
+      }
+      if (st.name === '.equ' || st.name === '.set' || st.name === '.eqv') {
+        const a = splitArgs(st.rest);
+        try {
+          if (a.length !== 2 || !/^[A-Za-z_.$][A-Za-z0-9_.$]*$/.test(a[0])) throw new AsmError(`Usage: ${st.name} NAME, value`, st.line);
+          const r = evalExpr(a[1], { sym: symGet, local: localRef, reloc: () => 0 }, st.line);
+          if (r.unknown) throw new AsmError(`${st.name} ${a[0]}: value uses something not defined yet`, st.line);
+          if (a[0] in syms && syms[a[0]].kind !== 'equ') throw new AsmError(`"${a[0]}" is already a label`, st.line);
+          syms[a[0]] = { v: r.v, line: st.line, kind: 'equ' };
+        } catch (e) { err(e.line || st.line, e.message); }
+      }
+      st.addr = sect[st.sect].base + sect[st.sect].pc;
+      sect[st.sect].pc += st.size;
+    }
+
+    /* ---------------- pass 2: encode ---------------- */
+    const text = [], data = [];
+    const listing = [];
+    const lineAddr = new Map();
+    const out = { text, data };
+    const warn = [];
+    for (const s of ['text', 'data']) sect[s].pc = 0;
+
+    const reg = (tok, line, what = 'register') => {
+      const t = (tok || '').trim();
+      if (t in REGS) return REGS[t];
+      if (/^x\d+$/.test(t)) throw new AsmError(`There is no register ${t} (x0..x31)`, line);
+      if (!t) throw new AsmError(`Missing ${what}`, line);
+      throw new AsmError(`"${t}" is not a register (expected ${what}, e.g. t0, a1, x5)`, line);
+    };
+
+    function emit(st, words, basics) {
+      const sec = sect[st.sect];
+      const arr = out[st.sect];
+      words.forEach((w, i) => {
+        const addr = sec.base + sec.pc;
+        arr.push(w & 0xff, (w >>> 8) & 0xff, (w >>> 16) & 0xff, (w >>> 24) & 0xff);
+        listing.push({ addr, word: w >>> 0, basic: basics[i], line: st.line, src: i === 0 ? st.src : '', kind: 'insn' });
+        if (!lineAddr.has(st.line)) lineAddr.set(st.line, addr);
+        sec.pc += 4;
+      });
+    }
+    function emitBytes(st, bytes, kind = 'data', label) {
+      const sec = sect[st.sect];
+      const arr = out[st.sect];
+      const addr = sec.base + sec.pc;
+      for (const b of bytes) arr.push(b & 0xff);
+      if (st.sect === 'text' && bytes.length) {
+        listing.push({ addr, word: null, bytes: bytes.slice(0, 16), basic: label || st.name, line: st.line, src: st.src, kind, size: bytes.length });
+      }
+      sec.pc += bytes.length;
+    }
+
+    const X = (n) => 'x' + n;
+
+    for (let si = 0; si < stmts.length; si++) {
+      const st = stmts[si];
+      curIdx = si;
+      const sec = sect[st.sect];
+      if (st.bad) { for (let i = 0; i < (st.size || 0); i++) out[st.sect].push(0); sec.pc += st.size || 0; continue; }
+      const pc = sec.base + sec.pc;
+      const startPc = sec.pc;
+      const env = relocEnvFor(pc, true);
+      const ev = (s, what) => {
+        if (s === undefined || s === '') throw new AsmError(`Missing ${what || 'value'}`, st.line);
+        const r = evalExpr(s, env, st.line);
+        if (r.unknown) {
+          const ids = tokenizeExpr(s, st.line, env).filter((t) => t.t === 'id' && !(t.v in syms)).map((t) => t.v);
+          throw new AsmError(`Unknown label "${ids[0] || s}"`, st.line);
+        }
+        return r;
+      };
+      try {
+        const n = st.name;
+        if (!n) continue;
+        if (dirSection(st) || IGNORED.has(n) || n === '.equ' || n === '.set' || n === '.eqv') continue;
+        if (n === '.align' || n === '.p2align' || n === '.balign') {
+          if (st.pad) {
+            const bytes = new Array(st.pad).fill(0);
+            if (st.sect === 'text' && st.pad % 4 === 0) {  // pad code with nops
+              for (let i = 0; i < st.pad; i += 4) { bytes[i] = 0x13; }
+            }
+            emitBytes(st, bytes, 'pad', `(align ${st.pad} bytes)`);
+          }
+          continue;
+        }
+        if (n.startsWith('.')) {
+          const args = splitArgs(st.rest);
+          const bytes = [];
+          const num = (a, bits) => {
+            const r = ev(a);
+            const v = r.v;
+            if (bits < 32 && (v < -(2 ** (bits - 1)) || v >= 2 ** bits))
+              throw new AsmError(`Value ${v} doesn't fit in ${bits} bits`, st.line);
+            if (bits === 32 && (v < -(2 ** 31) || v > 0xffffffff)) throw new AsmError(`Value ${v} doesn't fit in 32 bits`, st.line);
+            return v;
+          };
+          switch (n) {
+            case '.word': case '.4byte': case '.long':
+              if (!args.length) throw new AsmError('.word needs at least one value', st.line);
+              if ((pc & 3) && st.sect === 'text') warn.push({ line: st.line, msg: '.word is not 4-byte aligned' });
+              for (const a of args) { const v = num(a, 32) >>> 0; bytes.push(v & 255, (v >>> 8) & 255, (v >>> 16) & 255, v >>> 24); }
+              break;
+            case '.half': case '.short': case '.2byte':
+              for (const a of args) { const v = num(a, 16) & 0xffff; bytes.push(v & 255, v >>> 8); }
+              break;
+            case '.byte': case '.1byte':
+              for (const a of args) bytes.push(num(a, 8) & 255);
+              break;
+            case '.dword': case '.8byte': case '.quad':
+              for (const a of args) {
+                const lit = /^\s*(-?)\s*(0[xX][0-9a-fA-F_]+|0[bB][01_]+|[0-9][0-9_]*)\s*$/.exec(a);
+                let v = lit ? BigInt(lit[2].replace(/_/g, '')) * (lit[1] ? -1n : 1n) : BigInt(Math.trunc(ev(a).v));
+                v = BigInt.asUintN(64, v);
+                for (let i = 0; i < 8; i++) { bytes.push(Number(v & 255n)); v >>= 8n; }
+              }
+              break;
+            case '.ascii':
+              for (const a of args) bytes.push(...parseString(a, st.line));
+              break;
+            case '.asciz': case '.asciiz': case '.string':
+              for (const a of args) bytes.push(...parseString(a, st.line), 0);
+              break;
+            case '.space': case '.zero': case '.skip': {
+              const fill = args[1] !== undefined ? num(args[1], 8) & 255 : 0;
+              for (let i = 0; i < st.size; i++) bytes.push(fill);
+              break;
+            }
+            default: throw new AsmError(`Unknown directive ${n}`, st.line);
+          }
+          emitBytes(st, bytes, 'data', n);
+          continue;
+        }
+
+        const a = splitArgs(st.rest);
+        const need = (k, usage) => { if (a.length !== k) throw new AsmError(`${n} takes ${k} operand${k === 1 ? '' : 's'}: ${usage}`, st.line); };
+        const imm = (s, bits, what) => {
+          const r = ev(s, what);
+          const v = r.v;
+          if (!fitsS(v, bits)) {
+            const lo = -(2 ** (bits - 1)), hi = 2 ** (bits - 1) - 1;
+            throw new AsmError(`${what || 'Immediate'} ${v} doesn't fit in ${bits} bits (${lo}..${hi})${bits === 12 ? ' - use li for big constants' : ''}`, st.line);
+          }
+          return v;
+        };
+        const memop = (s) => {   // "off(reg)" or "(reg)" or "reg"
+          const m = /^(.*)\(\s*([A-Za-z0-9]+)\s*\)$/.exec(s.trim());
+          if (m) return { off: m[1].trim() === '' ? 0 : imm(m[1], 12, 'Offset'), base: reg(m[2], st.line, 'base register') };
+          if (s.trim() in REGS) return { off: 0, base: REGS[s.trim()] };
+          throw new AsmError(`Expected offset(register), e.g. 8(sp), got "${s}"`, st.line);
+        };
+        const target = (s, bits, what) => {  // label -> pc-relative offset; plain number -> offset
+          const r = ev(s, 'target');
+          const off = r.usesSym ? toI32(r.v - pc) : r.v;
+          if (off & 1) throw new AsmError(`${what} target must be 2-byte aligned`, st.line);
+          if (!fitsS(off, bits)) throw new AsmError(`${what} target is too far away (${off} bytes; limit +-${2 ** (bits - 1)})`, st.line);
+          return off;
+        };
+        const csr = (s) => {
+          const t = (s || '').trim().toLowerCase();
+          if (t in CSRS) return CSRS[t];
+          const r = ev(s, 'CSR');
+          if (r.v < 0 || r.v > 4095) throw new AsmError(`CSR number ${r.v} is out of range (0..4095)`, st.line);
+          return r.v;
+        };
+        const csrName = (v) => Object.keys(CSRS).find((k) => CSRS[k] === v) || '0x' + v.toString(16);
+
+        /* ---- pseudo-instructions ---- */
+        switch (n) {
+          case 'nop': need(0, 'nop'); emit(st, [encI(0, 0, 0, 0, OPI)], ['addi x0, x0, 0']); continue;
+          case 'li': {
+            need(2, 'li rd, value');
+            const rd = reg(a[0], st.line);
+            const v = toI32(ev(a[1]).v);
+            const big = ev(a[1]).v;
+            if (big > 0xffffffff || big < -(2 ** 31)) throw new AsmError(`li value ${big} doesn't fit in 32 bits`, st.line);
+            if (st.liSize === 4) {
+              if (fitsS(v, 12)) emit(st, [encI(v, 0, 0, rd, OPI)], [`addi ${X(rd)}, x0, ${v}`]);
+              else emit(st, [encU(hi20(v), rd, 0x37)], [`lui ${X(rd)}, 0x${hi20(v).toString(16)}`]);
+            } else {
+              emit(st, [encU(hi20(v), rd, 0x37), encI(lo12(v), rd, 0, rd, OPI)],
+                   [`lui ${X(rd)}, 0x${hi20(v).toString(16)}`, `addi ${X(rd)}, ${X(rd)}, ${lo12(v)}`]);
+            }
+            continue;
+          }
+          case 'la': case 'lla': {
+            need(2, `${n} rd, label`);
+            const rd = reg(a[0], st.line);
+            const tgt = ev(a[1], 'label').v >>> 0;
+            const off = toI32(tgt - pc);
+            auipcTargets.set(pc >>> 0, tgt);
+            emit(st, [encU(hi20(off), rd, 0x17), encI(lo12(off), rd, 0, rd, OPI)],
+                 [`auipc ${X(rd)}, 0x${hi20(off).toString(16)}`, `addi ${X(rd)}, ${X(rd)}, ${lo12(off)}`]);
+            continue;
+          }
+          case 'call': case 'tail': {
+            need(1, `${n} label`);
+            const tgt = ev(a[0], 'label').v >>> 0;
+            const off = toI32(tgt - pc);
+            const r = n === 'call' ? 1 : 6;
+            const rd = n === 'call' ? 1 : 0;
+            emit(st, [encU(hi20(off), r, 0x17), encI(lo12(off), r, 0, rd, 0x67)],
+                 [`auipc ${X(r)}, 0x${hi20(off).toString(16)}`, `jalr ${X(rd)}, ${lo12(off)}(${X(r)})`]);
+            continue;
+          }
+          case 'mv': need(2, 'mv rd, rs'); { const rd = reg(a[0], st.line), rs = reg(a[1], st.line);
+            emit(st, [encI(0, rs, 0, rd, OPI)], [`addi ${X(rd)}, ${X(rs)}, 0`]); } continue;
+          case 'not': need(2, 'not rd, rs'); { const rd = reg(a[0], st.line), rs = reg(a[1], st.line);
+            emit(st, [encI(-1, rs, 4, rd, OPI)], [`xori ${X(rd)}, ${X(rs)}, -1`]); } continue;
+          case 'neg': need(2, 'neg rd, rs'); { const rd = reg(a[0], st.line), rs = reg(a[1], st.line);
+            emit(st, [encR(0x20, rs, 0, 0, rd, OP)], [`sub ${X(rd)}, x0, ${X(rs)}`]); } continue;
+          case 'seqz': need(2, 'seqz rd, rs'); { const rd = reg(a[0], st.line), rs = reg(a[1], st.line);
+            emit(st, [encI(1, rs, 3, rd, OPI)], [`sltiu ${X(rd)}, ${X(rs)}, 1`]); } continue;
+          case 'snez': need(2, 'snez rd, rs'); { const rd = reg(a[0], st.line), rs = reg(a[1], st.line);
+            emit(st, [encR(0, rs, 0, 3, rd, OP)], [`sltu ${X(rd)}, x0, ${X(rs)}`]); } continue;
+          case 'sltz': need(2, 'sltz rd, rs'); { const rd = reg(a[0], st.line), rs = reg(a[1], st.line);
+            emit(st, [encR(0, 0, rs, 2, rd, OP)], [`slt ${X(rd)}, ${X(rs)}, x0`]); } continue;
+          case 'sgtz': need(2, 'sgtz rd, rs'); { const rd = reg(a[0], st.line), rs = reg(a[1], st.line);
+            emit(st, [encR(0, rs, 0, 2, rd, OP)], [`slt ${X(rd)}, x0, ${X(rs)}`]); } continue;
+          case 'zext.b': need(2, 'zext.b rd, rs'); { const rd = reg(a[0], st.line), rs = reg(a[1], st.line);
+            emit(st, [encI(255, rs, 7, rd, OPI)], [`andi ${X(rd)}, ${X(rs)}, 255`]); } continue;
+          case 'beqz': case 'bnez': case 'blez': case 'bgez': case 'bltz': case 'bgtz': {
+            need(2, `${n} rs, label`);
+            const rs = reg(a[0], st.line), off = target(a[1], 13, 'Branch');
+            const [f3, r1, r2, bn] = { beqz: [0, rs, 0, 'beq'], bnez: [1, rs, 0, 'bne'], blez: [5, 0, rs, 'bge'],
+              bgez: [5, rs, 0, 'bge'], bltz: [4, rs, 0, 'blt'], bgtz: [4, 0, rs, 'blt'] }[n];
+            emit(st, [encB(off, r2, r1, f3, 0x63)], [`${bn} ${X(r1)}, ${X(r2)}, ${off}`]);
+            continue;
+          }
+          case 'bgt': case 'ble': case 'bgtu': case 'bleu': {
+            need(3, `${n} rs, rt, label`);
+            const rs = reg(a[0], st.line), rt = reg(a[1], st.line), off = target(a[2], 13, 'Branch');
+            const [f3, bn] = { bgt: [4, 'blt'], ble: [5, 'bge'], bgtu: [6, 'bltu'], bleu: [7, 'bgeu'] }[n];
+            emit(st, [encB(off, rs, rt, f3, 0x63)], [`${bn} ${X(rt)}, ${X(rs)}, ${off}`]);
+            continue;
+          }
+          case 'j': need(1, 'j label'); { const off = target(a[0], 21, 'Jump');
+            emit(st, [encJ(off, 0, 0x6f)], [`jal x0, ${off}`]); } continue;
+          case 'jr': need(1, 'jr rs'); { const rs = reg(a[0], st.line);
+            emit(st, [encI(0, rs, 0, 0, 0x67)], [`jalr x0, 0(${X(rs)})`]); } continue;
+          case 'ret': need(0, 'ret'); emit(st, [encI(0, 1, 0, 0, 0x67)], ['jalr x0, 0(x1)']); continue;
+          case 'csrr': need(2, 'csrr rd, csr'); { const rd = reg(a[0], st.line), c = csr(a[1]);
+            emit(st, [encI(c, 0, 2, rd, 0x73)], [`csrrs ${X(rd)}, ${csrName(c)}, x0`]); } continue;
+          case 'csrw': case 'csrs': case 'csrc': {
+            need(2, `${n} csr, rs`);
+            const c = csr(a[0]), rs = reg(a[1], st.line), f3 = { csrw: 1, csrs: 2, csrc: 3 }[n];
+            emit(st, [encI(c, rs, f3, 0, 0x73)], [`${['', 'csrrw', 'csrrs', 'csrrc'][f3]} x0, ${csrName(c)}, ${X(rs)}`]);
+            continue;
+          }
+          case 'csrwi': case 'csrsi': case 'csrci': {
+            need(2, `${n} csr, uimm`);
+            const c = csr(a[0]), v = ev(a[1]).v, f3 = { csrwi: 5, csrsi: 6, csrci: 7 }[n];
+            if (v < 0 || v > 31) throw new AsmError(`${n} immediate must be 0..31`, st.line);
+            emit(st, [encI(c, v, f3, 0, 0x73)], [`${n.slice(0, 3)}r${n.slice(3)} x0, ${csrName(c)}, ${v}`]);
+            continue;
+          }
+          case 'rdcycle': case 'rdcycleh': case 'rdinstret': case 'rdinstreth': case 'rdtime': case 'rdtimeh': {
+            need(1, `${n} rd`);
+            const rd = reg(a[0], st.line), c = CSRS[n.slice(2)];
+            emit(st, [encI(c, 0, 2, rd, 0x73)], [`csrrs ${X(rd)}, ${n.slice(2)}, x0`]);
+            continue;
+          }
+        }
+
+        /* ---- real instructions ---- */
+        let base = n, aq = 0, rl = 0;
+        if (!(n in T)) {
+          const m = /^(lr\.w|sc\.w|amo[a-z]+\.w)\.(aq|rl|aqrl)$/.exec(n);
+          if (m && m[1] in T) { base = m[1]; aq = m[2].includes('aq') ? 1 : 0; rl = m[2].includes('rl') ? 1 : 0; }
+        }
+        const ins = T[base];
+        if (!ins) throw new AsmError(unknownMsg(n), st.line);
+        switch (ins.fmt) {
+          case 'R': {
+            need(3, `${n} rd, rs1, rs2`);
+            const rd = reg(a[0], st.line, 'rd'), r1 = reg(a[1], st.line, 'rs1'), r2 = reg(a[2], st.line, 'rs2');
+            emit(st, [encR(ins.f7, r2, r1, ins.f3, rd, ins.op)], [`${n} ${X(rd)}, ${X(r1)}, ${X(r2)}`]);
+            break;
+          }
+          case 'I': {
+            need(3, `${n} rd, rs1, imm`);
+            const rd = reg(a[0], st.line, 'rd'), r1 = reg(a[1], st.line, 'rs1'), v = imm(a[2], 12);
+            emit(st, [encI(v, r1, ins.f3, rd, ins.op)], [`${n} ${X(rd)}, ${X(r1)}, ${v}`]);
+            break;
+          }
+          case 'SH': {
+            need(3, `${n} rd, rs1, shamt`);
+            const rd = reg(a[0], st.line, 'rd'), r1 = reg(a[1], st.line, 'rs1'), v = ev(a[2], 'shift amount').v;
+            if (v < 0 || v > 31) throw new AsmError(`Shift amount ${v} must be 0..31`, st.line);
+            emit(st, [encR(ins.f7, v, r1, ins.f3, rd, ins.op)], [`${n} ${X(rd)}, ${X(r1)}, ${v}`]);
+            break;
+          }
+          case 'U1': {
+            need(2, `${n} rd, rs1`);
+            const rd = reg(a[0], st.line, 'rd'), r1 = reg(a[1], st.line, 'rs1');
+            emit(st, [encI(ins.imm, r1, ins.f3, rd, ins.op)], [`${n} ${X(rd)}, ${X(r1)}`]);
+            break;
+          }
+          case 'L': {
+            if (st.globalLS) {
+              need(2, `${n} rd, label`);
+              const rd = reg(a[0], st.line), tgt = ev(a[1], 'label').v >>> 0, off = toI32(tgt - pc);
+              auipcTargets.set(pc >>> 0, tgt);
+              emit(st, [encU(hi20(off), rd, 0x17), encI(lo12(off), rd, ins.f3, rd, ins.op)],
+                   [`auipc ${X(rd)}, 0x${hi20(off).toString(16)}`, `${n} ${X(rd)}, ${lo12(off)}(${X(rd)})`]);
+              break;
+            }
+            if (a.length === 3) { // Venus also accepts "lw rd, imm, rs1"? we accept "lw rd, rs1, imm"
+              const rd = reg(a[0], st.line), r1 = reg(a[1], st.line), v = imm(a[2], 12, 'Offset');
+              emit(st, [encI(v, r1, ins.f3, rd, ins.op)], [`${n} ${X(rd)}, ${v}(${X(r1)})`]);
+              break;
+            }
+            need(2, `${n} rd, offset(rs1)`);
+            const rd = reg(a[0], st.line), mo = memop(a[1]);
+            emit(st, [encI(mo.off, mo.base, ins.f3, rd, ins.op)], [`${n} ${X(rd)}, ${mo.off}(${X(mo.base)})`]);
+            break;
+          }
+          case 'S': {
+            if (st.globalLS) {
+              need(3, `${n} rs, label, temp`);
+              const rs = reg(a[0], st.line), tmp = reg(a[2], st.line, 'temp register');
+              const tgt = ev(a[1], 'label').v >>> 0, off = toI32(tgt - pc);
+              auipcTargets.set(pc >>> 0, tgt);
+              emit(st, [encU(hi20(off), tmp, 0x17), encS(lo12(off), rs, tmp, ins.f3, ins.op)],
+                   [`auipc ${X(tmp)}, 0x${hi20(off).toString(16)}`, `${n} ${X(rs)}, ${lo12(off)}(${X(tmp)})`]);
+              break;
+            }
+            need(2, `${n} rs2, offset(rs1)`);
+            const r2 = reg(a[0], st.line), mo = memop(a[1]);
+            emit(st, [encS(mo.off, r2, mo.base, ins.f3, ins.op)], [`${n} ${X(r2)}, ${mo.off}(${X(mo.base)})`]);
+            break;
+          }
+          case 'B': {
+            need(3, `${n} rs1, rs2, label`);
+            const r1 = reg(a[0], st.line), r2 = reg(a[1], st.line), off = target(a[2], 13, 'Branch');
+            emit(st, [encB(off, r2, r1, ins.f3, ins.op)], [`${n} ${X(r1)}, ${X(r2)}, ${off}`]);
+            break;
+          }
+          case 'J': {
+            let rd = 1, t;
+            if (a.length === 1) t = a[0];
+            else { need(2, 'jal rd, label'); rd = reg(a[0], st.line); t = a[1]; }
+            const off = target(t, 21, 'Jump');
+            emit(st, [encJ(off, rd, ins.op)], [`jal ${X(rd)}, ${off}`]);
+            break;
+          }
+          case 'JALR': {
+            let rd, r1, off = 0;
+            if (a.length === 1) { rd = 1; const mo = /\(/.test(a[0]) ? memop(a[0]) : { off: 0, base: reg(a[0], st.line) }; r1 = mo.base; off = mo.off; }
+            else if (a.length === 2) { rd = reg(a[0], st.line); const mo = /\(/.test(a[1]) ? memop(a[1]) : { off: 0, base: reg(a[1], st.line) }; r1 = mo.base; off = mo.off; }
+            else { need(3, 'jalr rd, rs1, imm'); rd = reg(a[0], st.line); r1 = reg(a[1], st.line); off = imm(a[2], 12, 'Offset'); }
+            emit(st, [encI(off, r1, 0, rd, ins.op)], [`jalr ${X(rd)}, ${off}(${X(r1)})`]);
+            break;
+          }
+          case 'U': {
+            need(2, `${n} rd, imm`);
+            const rd = reg(a[0], st.line);
+            const v = ev(a[1], 'immediate').v;
+            if (v < -0x80000 || v > 0xfffff) throw new AsmError(`${n} immediate ${v} must fit in 20 bits (0..0xFFFFF)`, st.line);
+            if (n === 'auipc' && /%pcrel_hi/.test(a[1])) {
+              const inner = /%pcrel_hi\s*\((.*)\)/.exec(a[1]);
+              if (inner) auipcTargets.set(pc >>> 0, ev(inner[1]).v >>> 0);
+            }
+            emit(st, [encU(v, rd, ins.op)], [`${n} ${X(rd)}, 0x${(v & 0xfffff).toString(16)}`]);
+            break;
+          }
+          case 'SYS': need(0, n); emit(st, [ins.word], [n]); break;
+          case 'FENCE': {
+            if (a.length === 0) { emit(st, [0x0ff0000f], ['fence iorw, iorw']); break; }
+            need(2, 'fence pred, succ');
+            const bits = (s) => {
+              const t = s.trim().toLowerCase();
+              if (!/^[iorw]+$/.test(t)) throw new AsmError(`fence sets must use letters i o r w, got "${s}"`, st.line);
+              return (t.includes('i') ? 8 : 0) | (t.includes('o') ? 4 : 0) | (t.includes('r') ? 2 : 0) | (t.includes('w') ? 1 : 0);
+            };
+            const p = bits(a[0]), sc = bits(a[1]);
+            emit(st, [u((p << 24) | (sc << 20) | 0x0f)], [`fence ${a[0].trim()}, ${a[1].trim()}`]);
+            break;
+          }
+          case 'CSR': {
+            need(3, `${n} rd, csr, rs1`);
+            const rd = reg(a[0], st.line), c = csr(a[1]), r1 = reg(a[2], st.line);
+            emit(st, [encI(c, r1, ins.f3, rd, ins.op)], [`${n} ${X(rd)}, ${csrName(c)}, ${X(r1)}`]);
+            break;
+          }
+          case 'CSRI': {
+            need(3, `${n} rd, csr, uimm`);
+            const rd = reg(a[0], st.line), c = csr(a[1]), v = ev(a[2]).v;
+            if (v < 0 || v > 31) throw new AsmError(`${n} immediate must be 0..31`, st.line);
+            emit(st, [encI(c, v, ins.f3, rd, ins.op)], [`${n} ${X(rd)}, ${csrName(c)}, ${v}`]);
+            break;
+          }
+          case 'LR': {
+            need(2, `${n} rd, (rs1)`);
+            const rd = reg(a[0], st.line), mo = memop(a[1]);
+            if (mo.off) throw new AsmError(`${n} takes no offset: use (rs1)`, st.line);
+            emit(st, [encR((ins.f5 << 2) | (aq << 1) | rl, 0, mo.base, ins.f3, rd, ins.op)], [`${n} ${X(rd)}, (${X(mo.base)})`]);
+            break;
+          }
+          case 'SC': case 'AMO': {
+            need(3, `${n} rd, rs2, (rs1)`);
+            const rd = reg(a[0], st.line), r2 = reg(a[1], st.line), mo = memop(a[2]);
+            if (mo.off) throw new AsmError(`${n} takes no offset: use (rs1)`, st.line);
+            emit(st, [encR((ins.f5 << 2) | (aq << 1) | rl, r2, mo.base, ins.f3, rd, ins.op)], [`${n} ${X(rd)}, ${X(r2)}, (${X(mo.base)})`]);
+            break;
+          }
+          default: throw new AsmError(`Internal: no encoder for ${n}`, st.line);
+        }
+      } catch (e) {
+        if (!(e instanceof AsmError)) err(st.line, 'Internal assembler error: ' + e.message);
+        else err(e.line || st.line, e.message);
+        // keep later addresses consistent with pass 1
+        while (sec.pc - startPc < (st.size || 0)) { out[st.sect].push(0); sec.pc++; }
+      }
+    }
+
+    if (text.length > MAX_TEXT) err(stmts.length ? stmts[stmts.length - 1].line : 1, `Code is ${text.length} bytes; the limit is ${MAX_TEXT}`);
+    if (data.length > MAX_DATA) err(1, `Data is ${data.length} bytes; the limit is ${MAX_DATA}`);
+    if (!errors.length && text.length === 0) err(1, 'No instructions to run (put some code after .text)');
+
+    let entry = 0;
+    if ('_start' in syms && syms._start.kind === 'label' && syms._start.sect === 'text') entry = syms._start.v - TEXT_BASE;
+    else if (opts.startAtMain && 'main' in syms && syms.main.kind === 'label' && syms.main.sect === 'text') entry = syms.main.v - TEXT_BASE;
+
+    const labelsByAddr = new Map();
+    for (const [k, s] of Object.entries(syms)) if (s.kind === 'label') {
+      if (!labelsByAddr.has(s.v)) labelsByAddr.set(s.v, []);
+      labelsByAddr.get(s.v).push(k);
+    }
+    errors.sort((x, y) => x.line - y.line);
+    return {
+      ok: errors.length === 0, errors, warnings: warn,
+      text: new Uint8Array(text), data: new Uint8Array(data),
+      textBase: TEXT_BASE, dataBase: DATA_BASE, entry,
+      listing, lineAddr, symbols: syms, labelsByAddr,
+    };
+  }
+
+  function unknownMsg(n) {
+    const all = Object.keys(T).concat([...PSEUDOS]);
+    let best = null, bd = 3;
+    for (const c of all) { const d = lev(n, c); if (d < bd) { bd = d; best = c; } }
+    if (n.startsWith('.')) return `Unknown directive ${n}`;
+    if (/^c\./.test(n)) return `Compressed instructions like ${n} aren't supported by this assembler (write the 32-bit form)`;
+    if (/^f[a-z]/.test(n) && !best) return `"${n}" looks like a floating-point instruction; Hazard3 has no FPU`;
+    return `Unknown instruction "${n}"` + (best ? ` - did you mean "${best}"?` : '');
+  }
+  function lev(a, b) {
+    const m = a.length, n = b.length;
+    if (Math.abs(m - n) > 2) return 9;
+    const d = Array.from({ length: m + 1 }, (_, i) => [i, ...new Array(n).fill(0)]);
+    for (let j = 1; j <= n; j++) d[0][j] = j;
+    for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++)
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    return d[m][n];
+  }
+
+  return { assemble, ABI, REGS, CSRS, INSTR: T, PSEUDO_DOC, PSEUDOS, DIRECTIVES, AsmError };
+})();
+/*ASM-END*/
+
+</script>
+<script>
+/* ===========================================================================
+ * PicoRV Lab web app: editor, simulator UI, protocol to the Pico.
+ * ========================================================================= */
+(() => {
+'use strict';
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const hex8 = (v) => '0x' + (v >>> 0).toString(16).padStart(8, '0');
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const ABI = RVASM.ABI;
+
+const ST = { NOPROG: 0, READY: 1, RUNNING: 2, PAUSED: 3, EXITED: 4, FAULT: 5, DOWN: 6 };
+const RS = { NONE: 0, LOADED: 1, STEP: 2, BREAKPOINT: 3, EBREAK: 4, STOPPED: 5, TIMELIMIT: 6, EXIT: 7, FAULT: 8, RANOFF: 9, CORE1_RESET: 10, EDITED: 11 };
+const CAUSES = { 0: 'Instruction address misaligned', 1: 'Instruction access fault', 2: 'Illegal instruction', 4: 'Misaligned load',
+                 5: 'Load access fault', 6: 'Misaligned store', 7: 'Store access fault', 8: 'Bad ecall' };
+
+/* ---- persistence ------------------------------------------------------- */
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('picorv.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('picorv.' + k, JSON.stringify(v)); } catch (e) { /* private mode etc. */ } },
+};
+const settings = Object.assign({ timeLimit: 10, startAtMain: false, regFmt: 'hex', histLimit: 20000, fontSize: 14, theme: 'auto', host: '' },
+                               store.get('settings', {}));
+const saveSettings = () => store.set('settings', settings);
+
+const DEFAULT_INFO = { text: 0x20010000, textSize: 0x4000, rw: 0x20014000, rwSize: 0xC000, end: 0x20020000, sp: 0x2001fff0,
+                       heapLimit: 0x2001e000, maxText: 0x3ffc, maxData: 0x8000, gpioMask: 0x1C7FFFFF, maxBp: 64,
+                       core1: { ok: false, err: '' }, net: {}, clk: 150000000, prog: 0 };
+
+/* ---- app state --------------------------------------------------------- */
+const S = {
+  info: null,         // from the Pico
+  pico: null,         // last STATE
+  prev: null,         // STATE before that (for change highlighting)
+  P: null,            // assembled program {id, res, src}
+  bpLines: new Set(store.get('bps', [])),
+  history: [],        // back-step entries
+  pendingStep: null,  // registers before the step we asked for
+  busyUntil: 0,       // simple debounce while a command is in flight
+  stale: false,       // editor changed since assembling
+  memBase: null, memTag: 1, memData: null, memPrev: null,
+  side: 'regs',
+};
+const info = () => S.info || DEFAULT_INFO;
+
+/* ---- small UI helpers -------------------------------------------------- */
+let toastTimer;
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2800);
+}
+function safe(fn) {
+  return (...a) => { try { return fn(...a); } catch (e) { console.error(e); logLine('error', 'UI error: ' + e.message); } };
+}
+function showTab(name) {
+  $$('nav.tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
+  $$('main > section').forEach((s) => s.classList.toggle('active', s.id === 'tab-' + name));
+  if (name === 'editor') editor.refresh();
+  if (name === 'sim') scrollPcIntoView();
+}
+function applyTheme() {
+  if (settings.theme === 'auto') document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme', settings.theme);
+  document.documentElement.style.setProperty('--fs', settings.fontSize + 'px');
+  document.documentElement.style.setProperty('--lh', Math.round(settings.fontSize * 1.45) + 'px');
+}
+
+/* ---- console ----------------------------------------------------------- */
+const MAX_CONSOLE = 200000;
+let conTextNode = null;
+function conAppend(text) {
+  const c = $('#console');
+  const atBottom = c.scrollTop + c.clientHeight >= c.scrollHeight - 4;
+  if (!conTextNode || conTextNode !== c.lastChild) { conTextNode = document.createTextNode(''); c.appendChild(conTextNode); }
+  conTextNode.data += text;
+  if (c.textContent.length > MAX_CONSOLE) {
+    while (c.firstChild && c.textContent.length > MAX_CONSOLE * 0.8) c.removeChild(c.firstChild);
+    if (!c.firstChild) { conTextNode = null; }
+  }
+  if (atBottom) c.scrollTop = c.scrollHeight;
+}
+function logLine(level, text) {
+  const c = $('#console');
+  const atBottom = c.scrollTop + c.clientHeight >= c.scrollHeight - 4;
+  const needNl = c.textContent.length && !c.textContent.endsWith('\n');
+  const span = document.createElement('span');
+  span.className = 'm-' + level;
+  span.textContent = (needNl ? '\n' : '') + text + '\n';
+  c.appendChild(span);
+  conTextNode = null;
+  if (atBottom) c.scrollTop = c.scrollHeight;
+}
+const utf8 = new TextDecoder('utf-8', { fatal: false });
+
+/* ======================================================================== */
+/* Connection                                                               */
+/* ======================================================================== */
+const net = {
+  ws: null, open: false, retryMs: 400, timer: null, lastRx: 0, stopped: false,
+  url() {
+    const h = settings.host || location.host;
+    return (location.protocol === 'https:' ? 'wss://' : 'ws://') + h + '/ws';
+  },
+  connect() {
+    clearTimeout(this.timer);
+    if (location.protocol === 'file:' && !settings.host) { setConn('nohost'); return; }
+    let ws;
+    try { ws = new WebSocket(this.url()); } catch (e) { this.schedule(); return; }
+    ws.binaryType = 'arraybuffer';
+    this.ws = ws;
+    setConn('connecting');
+    ws.onopen = () => {
+      if (this.ws !== ws) return;
+      this.open = true; this.retryMs = 400; this.lastRx = Date.now();
+      setConn('online');
+      sendHello();
+    };
+    ws.onmessage = (ev) => { if (this.ws !== ws) return; this.lastRx = Date.now(); safe(onMessage)(ev.data); };
+    ws.onclose = (ev) => {
+      if (this.ws !== ws) return;
+      this.ws = null; this.open = false;
+      if (ev.code === 4000) { this.stopped = true; setConn('taken', ev.reason); return; }
+      setConn('offline');
+      this.schedule();
+    };
+    ws.onerror = () => {};
+  },
+  drop() {           // give up on a dead socket right away
+    const ws = this.ws;
+    this.ws = null; this.open = false;
+    try { ws && ws.close(); } catch (e) { /* ignore */ }
+    setConn('offline');
+    this.schedule();
+  },
+  schedule() {
+    if (this.stopped) return;
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.connect(), this.retryMs);
+    this.retryMs = Math.min(this.retryMs * 1.7, 5000);
+  },
+  send(buf) {
+    if (!this.open || !this.ws) return false;
+    try { this.ws.send(buf); return true; } catch (e) { return false; }
+  },
+  takeOver() { this.stopped = false; this.connect(); },
+};
+setInterval(() => {
+  if (!net.open) return;
+  net.send(new Uint8Array([0x0D]));
+  if (Date.now() - net.lastRx > 12000) net.drop();
+}, 4000);
+
+function setConn(state, reason) {
+  const dot = $('#conn .dot'), txt = $('#connText');
+  dot.className = 'dot';
+  const b = $('#banner');
+  b.hidden = true; b.className = '';
+  if (state === 'online') {
+    dot.classList.add('ok');
+    const n = info().net || {};
+    txt.textContent = n.ip ? `${n.mode === 'hotspot' ? 'hotspot' : 'Wi-Fi'} ${n.ip}` : 'connected';
+  } else if (state === 'connecting') { dot.classList.add('warn'); txt.textContent = 'connecting...'; }
+  else if (state === 'offline') { dot.classList.add('err'); txt.textContent = 'reconnecting...'; }
+  else if (state === 'taken') {
+    dot.classList.add('err'); txt.textContent = 'disconnected';
+    b.hidden = false;
+    b.innerHTML = `<span>${esc(reason || 'The app was opened somewhere else.')} Only one tab can control the Pico at a time.</span>`;
+    const btn = document.createElement('button'); btn.textContent = 'Use it here'; btn.onclick = () => net.takeOver();
+    b.appendChild(btn);
+  } else if (state === 'nohost') {
+    dot.classList.add('err'); txt.textContent = 'no Pico address';
+    b.hidden = false;
+    b.innerHTML = '<span>This page was opened from a file. Set the Pico\'s address in Settings, or open http://picorv.local instead.</span>';
+  }
+  updateCore1Banner();
+  updateButtons();
+  if (typeof renderStatus === 'function' && $('#status')) renderStatus();
+}
+
+function updateCore1Banner() {
+  if (!S.info || !net.open) return;
+  const c = S.info.core1 || {};
+  const b = $('#banner');
+  if (!c.ok) {
+    b.hidden = false; b.className = 'err';
+    b.innerHTML = `<span><b>The RISC-V core isn't running.</b> ${esc(c.err || '')}</span>`;
+    const btn = document.createElement('button'); btn.textContent = 'Restart core 1';
+    btn.onclick = () => { net.send(new Uint8Array([0x0C])); toast('Restarting core 1...'); };
+    b.appendChild(btn);
+  }
+}
+
+/* ---- messages to the Pico ---------------------------------------------- */
+function mk(op, size) { const buf = new ArrayBuffer(size); const dv = new DataView(buf); dv.setUint8(0, op); return [buf, dv]; }
+function sendHello() { const [b, d] = mk(0x01, 8); d.setUint32(4, 1, true); net.send(b); }
+function sendSimple(op) { return net.send(new Uint8Array([op])); }
+function sendLoad(P) {
+  const t = P.res.text, dt = P.res.data;
+  const [b, d] = mk(0x02, 20 + t.length + dt.length);
+  d.setUint32(4, P.id, true); d.setUint32(8, P.res.entry, true);
+  d.setUint32(12, t.length, true); d.setUint32(16, dt.length, true);
+  new Uint8Array(b, 20, t.length).set(t);
+  new Uint8Array(b, 20 + t.length, dt.length).set(dt);
+  return net.send(b);
+}
+function bpAddrs() {
+  if (!S.P) return [];
+  const out = [];
+  for (const l of S.bpLines) { const a = S.P.res.lineAddr.get(l); if (a !== undefined) out.push(a); }
+  return out.slice(0, info().maxBp || 64);
+}
+function sendBreakpoints() {
+  const a = bpAddrs();
+  const [b, d] = mk(0x06, 4 + 4 * a.length);
+  d.setUint16(2, a.length, true);
+  a.forEach((x, i) => d.setUint32(4 + 4 * i, x, true));
+  net.send(b);
+}
+function sendReadMem(addr, len) {
+  const [b, d] = mk(0x07, 16);
+  d.setUint32(4, addr, true); d.setUint32(8, len, true); d.setUint32(12, ++S.memTag, true);
+  net.send(b);
+}
+function sendWriteMem(addr, bytes) {
+  const [b, d] = mk(0x08, 8 + bytes.length);
+  d.setUint32(4, addr, true);
+  new Uint8Array(b, 8).set(bytes);
+  return net.send(b);
+}
+function sendSetState(regs, pc, brk) {
+  const [b, d] = mk(0x09, 140);
+  for (let i = 0; i < 32; i++) d.setUint32(4 + 4 * i, regs[i] >>> 0, true);
+  d.setUint32(132, pc >>> 0, true); d.setUint32(136, brk >>> 0, true);
+  return net.send(b);
+}
+function sendLimit() { const [b, d] = mk(0x0B, 8); d.setUint32(4, Math.round(settings.timeLimit * 1000), true); net.send(b); }
+
+/* ---- messages from the Pico -------------------------------------------- */
+function onMessage(data) {
+  if (typeof data === 'string') {
+    let m;
+    try { m = JSON.parse(data); } catch (e) { return; }
+    if (m.t === 'info') onInfo(m);
+    else if (m.t === 'msg') logLine(['info', 'warn', 'error'][m.lvl] || 'info', m.text);
+    else if (m.t === 'err') { logLine('error', m.text); toast(m.text); S.busyUntil = 0; S.pendingStep = null; updateButtons(); }
+    return;
+  }
+  const dv = new DataView(data);
+  if (!dv.byteLength) return;
+  switch (dv.getUint8(0)) {
+    case 0x82: onState(parseState(dv)); break;
+    case 0x83: conAppend(utf8.decode(new Uint8Array(data, 1), { stream: true })); break;
+    case 0x84: onMem(dv); break;
+    case 0x8D: break;
+  }
+}
+
+function onInfo(m) {
+  const first = !S.info;
+  S.info = m;
+  setConn('online');
+  $('#aboutLine').textContent = `Firmware ${m.fw} - core 1 ${m.core1.ok ? 'running RISC-V' : 'offline'} - clk ${(m.clk / 1e6).toFixed(0)} MHz - ` +
+                                `sandbox ${hex8(m.sandbox)}-${hex8(m.end - 1)}`;
+  if (first || Math.round(settings.timeLimit * 1000) !== m.limitMs) sendLimit();
+  // Our listing must use the Pico's real addresses.
+  if (S.P && (S.P.res.textBase !== m.text || S.P.res.dataBase !== m.rw)) reassembleFor(m);
+  // Is our program the one on the Pico? If not (Pico rebooted, other tab...), reload it.
+  if (S.P && m.core1.ok && m.prog !== S.P.id) {
+    sendLoad(S.P); sendBreakpoints();
+    if (!first) logLine('sys', '(program reloaded on the Pico)');
+  } else if (S.P && m.prog === S.P.id) {
+    sendBreakpoints();
+  }
+  renderHelpLayout();
+  updateCore1Banner();
+}
+
+function parseState(dv) {
+  const u = (o) => dv.getUint32(o, true);
+  const s = { status: dv.getUint8(1), reason: dv.getUint8(2), flags: dv.getUint8(3), seq: u(4), pc: u(8), regs: [] };
+  for (let i = 0; i < 32; i++) s.regs.push(u(12 + 4 * i));
+  s.exit = dv.getInt32(140, true); s.cause = u(144); s.faultAddr = u(148); s.brk = u(152); s.ecalls = u(156);
+  s.cycles = Number(dv.getBigUint64(160, true)); s.instret = Number(dv.getBigUint64(168, true));
+  s.runCycles = Number(dv.getBigUint64(176, true)); s.runInstret = Number(dv.getBigUint64(184, true));
+  s.wall = u(192); s.runWall = u(196); s.prog = u(200); s.stepSeq = u(204); s.stAddr = u(208);
+  s.stLen = dv.getUint8(212);
+  s.stOld = new Uint8Array(dv.buffer.slice(216, 216 + s.stLen));
+  return s;
+}
+
+function onState(s) {
+  const prev = S.pico;
+  const mine = S.P && s.prog === S.P.id;
+  // back-step history: a finished single step that we asked for
+  if (S.pendingStep && mine && prev && s.stepSeq !== S.pendingStep.stepSeq) {
+    if (s.flags & 2) {
+      if (S.history.length) logLine('warn', '(that step ran further than one instruction, so back-step history was cleared)');
+      S.history = [];
+    } else {
+      S.history.push({ regs: S.pendingStep.regs, pc: S.pendingStep.pc, brk: S.pendingStep.brk,
+                       mem: s.stLen ? { addr: s.stAddr, bytes: s.stOld } : null });
+      if (S.history.length > settings.histLimit) S.history.splice(0, S.history.length - settings.histLimit);
+    }
+    S.pendingStep = null;
+  }
+  if (s.status !== ST.RUNNING) { S.pendingStep = null; S.busyUntil = 0; }
+  if (!prev || prev.seq !== s.seq) S.prev = prev;
+  S.pico = s;
+
+  if (mine && s.status === ST.EXITED && (!prev || prev.status !== ST.EXITED || prev.prog !== s.prog))
+    logLine('sys', `-- exited with code ${s.exit} --`);
+  if (s.reason !== RS.EDITED) S.backStepped = false;
+  renderStatus();
+  if (s.status !== ST.RUNNING || !prev || prev.status !== ST.RUNNING) {
+    renderRegs();
+    renderPc();
+    refreshMem();
+  } else {
+    renderStats();
+  }
+  updateButtons();
+}
+
+/* ======================================================================== */
+/* Program control                                                          */
+/* ======================================================================== */
+const newId = () => ((Math.random() * 0xffffffff) >>> 0) || 1;
+
+function assembleSource(src, inf) {
+  return RVASM.assemble(src, { textBase: inf.text, dataBase: inf.rw, maxText: inf.maxText, maxData: inf.maxData,
+                               startAtMain: settings.startAtMain });
+}
+function reassembleFor(inf) {
+  const res = assembleSource(S.P.src, inf);
+  if (!res.ok) { S.P = null; return; }
+  S.P.res = res;
+  renderListing();
+}
+
+const assembleAndLoad = safe(() => {
+  const src = editor.value();
+  const res = assembleSource(src, info());
+  showErrors(res);
+  if (!res.ok) { showTab('editor'); toast(`${res.errors.length} error${res.errors.length > 1 ? 's' : ''} - see below the editor`); return; }
+  S.P = { id: newId(), res, src };
+  store.set('lastProg', { id: S.P.id, src });
+  S.history = []; S.pendingStep = null; S.stale = false;
+  $('#console').textContent = ''; conTextNode = null;
+  S.memBase = null;
+  renderListing();
+  showTab('sim');
+  if (!net.open) { renderStatus(); toast('Assembled. It will load when the Pico is connected.'); return; }
+  sendLoad(S.P);
+  sendBreakpoints();
+});
+
+function canExec() {
+  const s = S.pico;
+  return net.open && S.P && s && s.prog === S.P.id && (s.status === ST.READY || s.status === ST.PAUSED);
+}
+function busy() { return Date.now() < S.busyUntil; }
+function markBusy() { S.busyUntil = Date.now() + 3000; updateButtons(); }
+
+const doRun = safe(() => {
+  if (!canExec() || busy()) return;
+  if (S.history.length) S.history = [];   // a native run can't be undone
+  markBusy();
+  sendSimple(0x03);
+});
+const doStep = safe(() => {
+  if (!canExec() || busy()) return;
+  const s = S.pico;
+  S.pendingStep = { regs: s.regs.slice(), pc: s.pc, brk: s.brk, stepSeq: s.stepSeq };
+  markBusy();
+  sendSimple(0x04);
+});
+const doPrev = safe(() => {
+  const s = S.pico;
+  if (!net.open || !S.P || !s || s.prog !== S.P.id || s.status === ST.RUNNING || busy()) return;
+  const h = S.history.pop();
+  if (!h) { toast('Nothing to step back to (history starts at Reset, and Run clears it).'); return; }
+  if (h.mem) sendWriteMem(h.mem.addr, h.mem.bytes);
+  sendSetState(h.regs, h.pc, h.brk);
+  S.backStepped = true;
+  markBusy();
+});
+const doReset = safe(() => {
+  if (!S.P) { assembleAndLoad(); return; }
+  if (S.stale) { assembleAndLoad(); return; }
+  S.history = []; S.pendingStep = null;
+  $('#console').textContent = ''; conTextNode = null;
+  if (net.open) { sendLoad(S.P); sendBreakpoints(); }
+});
+const doStop = safe(() => { sendSimple(0x05); });
+
+function toggleBp(line) {
+  if (S.bpLines.has(line)) S.bpLines.delete(line); else S.bpLines.add(line);
+  store.set('bps', [...S.bpLines]);
+  editor.decorate();
+  renderBpMarks();
+  if (net.open && S.P && S.pico && S.pico.prog === S.P.id) sendBreakpoints();
+}
+
+/* ======================================================================== */
+/* Rendering: status, listing, registers, memory                            */
+/* ======================================================================== */
+function statusText(s) {
+  if (!net.open) return ['Disconnected', 'err'];
+  if (!S.P) return ['No program', ''];
+  if (!s || s.prog !== S.P.id) return s && s.status === ST.DOWN ? ['Core 1 offline', 'err'] : ['Loading...', ''];
+  switch (s.status) {
+    case ST.READY: return ['Ready', 'ok'];
+    case ST.RUNNING: return [s.flags & 4 ? 'Running (sleeping)' : 'Running...', 'run'];
+    case ST.PAUSED: {
+      const why = { [RS.STEP]: 'step', [RS.BREAKPOINT]: 'breakpoint', [RS.EBREAK]: 'ebreak', [RS.STOPPED]: 'stopped',
+                    [RS.TIMELIMIT]: 'time limit', [RS.EDITED]: S.backStepped ? 'stepped back' : 'edited' }[s.reason];
+      return [`Paused${why ? ' (' + why + ')' : ''}`, 'pause'];
+    }
+    case ST.EXITED: return [`Exited (code ${s.exit})`, 'ok'];
+    case ST.FAULT: return [s.reason === RS.CORE1_RESET ? 'Core 1 was reset' : `Error: ${CAUSES[s.cause] || 'trap ' + s.cause}`, 'err'];
+    case ST.DOWN: return ['Core 1 offline', 'err'];
+    default: return ['No program', ''];
+  }
+}
+function renderStatus() {
+  const [t, cls] = statusText(S.pico);
+  const el = $('#status');
+  el.textContent = t;
+  el.className = 'status ' + cls;
+  $('#staleBadge').hidden = !S.stale;
+  renderStats();
+}
+const fmtN = (n) => n.toLocaleString('en-US');
+function fmtTime(us) { return us < 1000 ? `${us} us` : us < 1e6 ? `${(us / 1000).toFixed(2)} ms` : `${(us / 1e6).toFixed(2)} s`; }
+function renderStats() {
+  const s = S.pico, el = $('#stats');
+  if (!s || !S.P || s.prog !== S.P.id || (!s.cycles && !s.instret)) { el.textContent = ''; return; }
+  const cpi = s.instret ? (s.cycles / s.instret).toFixed(2) : '-';
+  let html = `cycles <b>${fmtN(s.cycles)}</b> - instructions <b>${fmtN(s.instret)}</b> - CPI <b>${cpi}</b>`;
+  if (s.runCycles || s.runWall) html += ` | last run: <b>${fmtN(s.runCycles)}</b> cyc, <b>${fmtN(s.runInstret)}</b> instr, ${fmtTime(s.runWall)}`;
+  el.innerHTML = html;
+  el.title = 'Measured with the real Hazard3 mcycle/minstret counters, counting only your code (user mode).';
+}
+
+function updateButtons() {
+  const s = S.pico, ok = canExec() && !busy();
+  const running = s && S.P && s.prog === S.P.id && s.status === ST.RUNNING;
+  $('#btnRun').disabled = !ok;
+  $('#btnStep').disabled = !ok;
+  $('#btnPrev').disabled = !(net.open && S.P && s && s.prog === S.P.id && !running && S.history.length && !busy());
+  $('#btnStop').disabled = !running;
+  $('#btnReset').disabled = !S.P && !editor.value().trim();
+  $('#btnPrev').textContent = S.history.length ? `Prev (${S.history.length})` : 'Prev';
+}
+setInterval(() => { if (S.busyUntil && !busy()) { S.busyUntil = 0; updateButtons(); } }, 500);
+
+/* listing */
+let rowByAddr = new Map();
+function renderListing() {
+  const tb = $('#listing tbody');
+  tb.innerHTML = '';
+  rowByAddr = new Map();
+  const P = S.P;
+  if (!P) return;
+  const frag = document.createDocumentFragment();
+  for (const L of P.res.listing) {
+    const tr = document.createElement('tr');
+    const labels = (P.res.labelsByAddr.get(L.addr) || []).filter((n) => !n.includes('\u0001'));
+    const lab = labels.length && L.src ? `<span class="lbl">${esc(labels.join(': ') + ':')}</span> ` : '';
+    const mc = L.kind === 'insn' ? hex8(L.word) : esc((L.bytes || []).map((b) => b.toString(16).padStart(2, '0')).join(' ') + (L.size > 16 ? ' ...' : ''));
+    const src = L.src ? `${L.line}: ${esc(L.src.replace(/^([A-Za-z_.$][\w.$]*\s*:\s*)+/, ''))}` : '';
+    tr.innerHTML = `<td class="bpc" title="Toggle breakpoint">&#9679;</td><td>${hex8(L.addr)}</td><td>${mc}</td><td>${esc(L.basic)}</td><td class="src">${lab}${src}</td>`;
+    if (L.kind !== 'insn') tr.classList.add('data');
+    tr.dataset.line = L.line;
+    tr.dataset.addr = L.addr;
+    if (L.kind === 'insn' && !rowByAddr.has(L.addr)) rowByAddr.set(L.addr, tr);
+    frag.appendChild(tr);
+  }
+  tb.appendChild(frag);
+  const r = P.res;
+  $('#progInfo').textContent = `${r.listing.filter((l) => l.kind === 'insn').length} instructions, ${r.text.length} bytes code, ${r.data.length} bytes data`;
+  renderBpMarks();
+  renderPc();
+}
+function renderBpMarks() {
+  if (!S.P) return;
+  const addrs = new Set(bpAddrs());
+  for (const [a, tr] of rowByAddr) tr.classList.toggle('bp', addrs.has(a) && S.P.res.lineAddr.get(+tr.dataset.line) === a);
+}
+let pcRow = null;
+function renderPc() {
+  if (pcRow) pcRow.classList.remove('pc');
+  pcRow = null;
+  const s = S.pico;
+  let line = 0;
+  if (s && S.P && s.prog === S.P.id && s.status !== ST.RUNNING && s.status !== ST.NOPROG) {
+    pcRow = rowByAddr.get(s.pc) || null;
+    if (pcRow) { pcRow.classList.add('pc'); line = +pcRow.dataset.line; }
+  }
+  editor.setPcLine(S.stale ? 0 : line);
+  scrollPcIntoView();
+}
+function scrollPcIntoView() {
+  if (!pcRow) return;
+  const box = $('#listingScroll');
+  const r = pcRow.getBoundingClientRect(), b = box.getBoundingClientRect();
+  if (r.top < b.top + 24 || r.bottom > b.bottom - 4) box.scrollTop += r.top - b.top - b.height / 3;
+}
+
+/* registers */
+function fmtVal(v, f) {
+  v >>>= 0;
+  switch (f) {
+    case 'dec': return String(v | 0);
+    case 'udec': return String(v);
+    case 'ascii': {
+      let s = '';
+      for (let i = 0; i < 4; i++) { const c = (v >>> (8 * i)) & 255; s += c >= 32 && c < 127 ? String.fromCharCode(c) : '.'; }
+      return `'${s}'`;
+    }
+    default: return hex8(v);
+  }
+}
+function buildRegs() {
+  const tb = $('#regs tbody');
+  tb.innerHTML = '';
+  const add = (name, abi, idx) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td class="n">${name}</td><td>${abi}</td><td class="v" data-r="${idx}"></td>`;
+    tb.appendChild(tr);
+  };
+  add('pc', '', 'pc');
+  for (let i = 0; i < 32; i++) add('x' + i, ABI[i], i);
+}
+function renderRegs() {
+  const s = S.pico, p = S.prev, mine = s && S.P && s.prog === S.P.id;
+  for (const td of $$('#regs td.v')) {
+    const r = td.dataset.r;
+    if (td.querySelector('input')) continue;
+    if (!mine) { td.textContent = '-'; td.parentElement.classList.remove('changed'); continue; }
+    const v = r === 'pc' ? s.pc : s.regs[+r];
+    const pv = p && p.prog === s.prog ? (r === 'pc' ? null : p.regs[+r]) : null;
+    td.textContent = fmtVal(v, settings.regFmt);
+    td.parentElement.classList.toggle('changed', pv !== null && pv !== v);
+  }
+}
+function parseUserNum(t) {
+  t = t.trim().replace(/_/g, '');
+  if (!t) return null;
+  let v;
+  if (/^'.'$/.test(t)) v = t.charCodeAt(1);
+  else if (/^-?0x[0-9a-f]+$/i.test(t)) v = parseInt(t, 16);
+  else if (/^-?0b[01]+$/i.test(t)) v = parseInt(t.replace(/0b/i, ''), 2) * (t.startsWith('-') ? -1 : 1);
+  else if (/^-?\d+$/.test(t)) v = parseInt(t, 10);
+  else if (S.P && t in S.P.res.symbols) v = S.P.res.symbols[t].v;
+  else return null;
+  if (!Number.isFinite(v) || v > 0xffffffff || v < -0x80000000) return null;
+  return v >>> 0;
+}
+function inlineEdit(td, initial, onCommit) {
+  const inp = document.createElement('input');
+  inp.className = 'edit';
+  inp.value = initial;
+  td.textContent = '';
+  td.appendChild(inp);
+  inp.focus(); inp.select();
+  let done = false;
+  const finish = (commit) => {
+    if (done) return; done = true;
+    const val = inp.value;
+    td.removeChild(inp);
+    if (commit) onCommit(val);
+    renderRegs(); renderMemTable();
+  };
+  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') finish(true); else if (e.key === 'Escape') finish(false); e.stopPropagation(); });
+  inp.addEventListener('blur', () => finish(false));
+}
+function onRegClick(e) {
+  const td = e.target.closest('td.v');
+  const s = S.pico;
+  if (!td || !s || !S.P || s.prog !== S.P.id || s.status === ST.RUNNING) return;
+  const r = td.dataset.r;
+  if (r === '0') { toast('x0 is always zero'); return; }
+  const cur = r === 'pc' ? s.pc : s.regs[+r];
+  inlineEdit(td, hex8(cur), (val) => {
+    const v = parseUserNum(val);
+    if (v === null) { toast('Enter a number like 42, -1, 0x1f or a label name'); return; }
+    const regs = s.regs.slice(); let pc = s.pc;
+    if (r === 'pc') pc = v; else regs[+r] = v;
+    S.history.push({ regs: s.regs.slice(), pc: s.pc, brk: s.brk, mem: null });  // so Prev undoes the edit
+    sendSetState(regs, pc, s.brk);
+  });
+}
+
+/* memory */
+function memJump(where) {
+  const inf = info(), s = S.pico, P = S.P;
+  let a;
+  if (where === 'text') a = inf.text;
+  else if (where === 'data') a = inf.rw;
+  else if (where === 'heap') a = s && s.brk ? s.brk & ~15 : (P ? (inf.rw + P.res.data.length + 7) & ~15 : inf.rw);
+  else if (where === 'sp') a = s && S.P && s.prog === S.P.id ? (s.regs[2] & ~15) - 64 : inf.sp - 240;
+  setMemBase(a);
+}
+function setMemBase(a) {
+  const inf = info();
+  a = Math.max(inf.text, Math.min(a >>> 0, inf.end - 256)) & ~15;
+  S.memBase = a;
+  S.memPrev = null;
+  $('#memAddr').value = hex8(a);
+  refreshMem(true);
+}
+function refreshMem(force) {
+  if (S.side !== 'mem' || !net.open) return;
+  if (S.memBase === null) { memJump('data'); return; }
+  sendReadMem(S.memBase, 256);
+  if (force) S.memPrev = null;
+}
+setInterval(() => { const s = S.pico; if (s && s.status === ST.RUNNING && S.side === 'mem') refreshMem(); }, 500);
+function onMem(dv) {
+  const addr = dv.getUint32(8, true), len = dv.getUint32(12, true);
+  if (addr !== S.memBase) return;
+  const bytes = new Uint8Array(dv.buffer.slice(16, 16 + len));
+  S.memPrev = S.memData && S.memData.addr === addr ? S.memData.bytes : null;
+  S.memData = { addr, bytes };
+  renderMemTable();
+}
+function renderMemTable() {
+  const tb = $('#mem tbody');
+  const m = S.memData;
+  if (!m) { tb.innerHTML = ''; return; }
+  if (tb.children.length !== 16) {
+    tb.innerHTML = '';
+    for (let r = 0; r < 16; r++) {
+      const tr = document.createElement('tr');
+      tr.innerHTML = '<td class="a"></td>' + [0, 1, 2, 3].map((c) => `<td class="w" data-c="${c}"></td>`).join('') + '<td class="asc hide-narrow"></td>';
+      tb.appendChild(tr);
+    }
+  }
+  const inf = info(), fmt = settings.regFmt;
+  const rows = tb.children;
+  for (let r = 0; r < 16; r++) {
+    const tr = rows[r], base = m.addr + r * 16;
+    tr.children[0].textContent = hex8(base);
+    let asc = '';
+    for (let c = 0; c < 4; c++) {
+      const td = tr.children[1 + c];
+      if (td.querySelector('input')) continue;
+      const off = r * 16 + c * 4;
+      if (off + 4 > m.bytes.length) { td.textContent = ''; continue; }
+      const v = (m.bytes[off] | (m.bytes[off + 1] << 8) | (m.bytes[off + 2] << 16) | (m.bytes[off + 3] << 24)) >>> 0;
+      const a = base + c * 4;
+      td.textContent = fmtVal(v, fmt);
+      td.dataset.addr = a;
+      td.classList.toggle('ro', a < inf.rw);
+      const p = S.memPrev;
+      const pv = p ? ((p[off] | (p[off + 1] << 8) | (p[off + 2] << 16) | (p[off + 3] << 24)) >>> 0) : v;
+      td.classList.toggle('changed', pv !== v);
+      for (let k = 0; k < 4; k++) { const ch = m.bytes[off + k]; asc += ch >= 32 && ch < 127 ? String.fromCharCode(ch) : '.'; }
+    }
+    tr.children[5].textContent = asc;
+  }
+}
+function onMemClick(e) {
+  const td = e.target.closest('td.w');
+  const s = S.pico;
+  if (!td || !td.dataset.addr || !S.memData) return;
+  const a = +td.dataset.addr;
+  if (a < info().rw) { toast('The code segment is read-only'); return; }
+  if (!s || !S.P || s.prog !== S.P.id || s.status === ST.RUNNING) { toast('Pause the program to edit memory'); return; }
+  const off = a - S.memData.addr, b = S.memData.bytes;
+  const cur = (b[off] | (b[off + 1] << 8) | (b[off + 2] << 16) | (b[off + 3] << 24)) >>> 0;
+  inlineEdit(td, hex8(cur), (val) => {
+    const v = parseUserNum(val);
+    if (v === null) { toast('Enter a number like 42, -1 or 0x1f'); return; }
+    sendWriteMem(a, new Uint8Array([v & 255, (v >>> 8) & 255, (v >>> 16) & 255, v >>> 24]));
+    S.history = [];  // memory edits aren't tracked by back-step
+    refreshMem();
+  });
+}
+
+/* ======================================================================== */
+/* Editor                                                                   */
+/* ======================================================================== */
+const KNOWN = new Set([...Object.keys(RVASM.INSTR), ...RVASM.PSEUDOS, 'lr.w.aq', 'lr.w.rl', 'lr.w.aqrl', 'sc.w.aq', 'sc.w.rl', 'sc.w.aqrl']);
+const REGNAMES = new Set(Object.keys(RVASM.REGS));
+function highlightLine(line) {
+  // split off the comment (respecting quotes)
+  let code = line, com = '';
+  let q = null;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (q) { if (c === '\\') { i++; continue; } if (c === q) q = null; continue; }
+    if (c === '"' || c === "'") { q = c; continue; }
+    if (c === '#' || (c === '/' && line[i + 1] === '/')) { code = line.slice(0, i); com = line.slice(i); break; }
+  }
+  let out = '', rest = code, m;
+  // labels
+  while ((m = /^(\s*)([A-Za-z_.$][\w.$]*|\d+)(\s*:)/.exec(rest))) {
+    out += esc(m[1]) + `<span class="t-lbl">${esc(m[2])}</span>` + esc(m[3]);
+    rest = rest.slice(m[0].length);
+  }
+  m = /^(\s*)(\S+)/.exec(rest);
+  if (m) {
+    const w = m[2].toLowerCase();
+    const cls = w.startsWith('.') ? 't-dir' : (KNOWN.has(w) || /^amo\w+\.w(\.aq|\.rl|\.aqrl)?$/.test(w)) ? 't-ins' : '';
+    out += esc(m[1]) + (cls ? `<span class="${cls}">${esc(m[2])}</span>` : esc(m[2]));
+    rest = rest.slice(m[0].length);
+  }
+  out += rest.replace(/("(?:[^"\\]|\\.)*"?)|('(?:\\.|[^'\\])')|\b(0x[0-9a-fA-F_]+|0b[01_]+|-?\d+)\b|([A-Za-z_][\w.]*)|([^"'\w]+|.)/g,
+    (all, str, chr, num, word, other) => {
+      if (str) return `<span class="t-str">${esc(str)}</span>`;
+      if (chr) return `<span class="t-num">${esc(chr)}</span>`;
+      if (num) return `<span class="t-num">${esc(num)}</span>`;
+      if (word) return REGNAMES.has(word) ? `<span class="t-reg">${esc(word)}</span>` : esc(word);
+      return esc(other);
+    });
+  if (com) out += `<span class="t-com">${esc(com)}</span>`;
+  return out;
+}
+
+const editor = (() => {
+  const ta = $('#code'), hl = $('#hl'), gut = $('#gutterInner');
+  let errLines = new Set(), pcLine = 0, lastLines = -1, raf = 0;
+  const lines = () => ta.value.split('\n');
+
+  function render() {
+    raf = 0;
+    const L = lines();
+    let html = '';
+    for (let i = 0; i < L.length; i++) {
+      const n = i + 1;
+      const cls = 'l' + (errLines.has(n) ? ' err' : '') + (pcLine === n ? ' pcline' : '');
+      html += `<div class="${cls}">${highlightLine(L[i]) || ' '}</div>`;
+    }
+    hl.innerHTML = html + '<div class="l"> </div>';
+    if (L.length !== lastLines) { buildGutter(L.length); lastLines = L.length; } else decorate();
+    sync();
+  }
+  function buildGutter(n) {
+    let g = '';
+    for (let i = 1; i <= n + 1; i++) g += `<div class="gl" data-line="${i}">${i <= n ? i : ''}</div>`;
+    gut.innerHTML = g;
+    decorate();
+  }
+  function decorate() {
+    const P = S.P;
+    for (const el of gut.children) {
+      const n = +el.dataset.line;
+      el.classList.toggle('bp', S.bpLines.has(n));
+      el.classList.toggle('nocode', S.bpLines.has(n) && !!P && !S.stale && !P.res.lineAddr.has(n));
+      el.classList.toggle('err', errLines.has(n));
+      el.classList.toggle('pcline', pcLine === n);
+    }
+  }
+  function sync() {
+    hl.style.transform = `translate(${-ta.scrollLeft}px, ${-ta.scrollTop}px)`;
+    gut.style.transform = `translateY(${-ta.scrollTop}px)`;
+  }
+  const schedule = () => { if (!raf) raf = requestAnimationFrame(render); };
+
+  let saveTimer;
+  ta.addEventListener('input', () => {
+    schedule();
+    if (S.P && !S.stale && ta.value !== S.P.src) { S.stale = true; renderStatus(); pcLine = 0; }
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => store.set('src', ta.value), 400);
+  });
+  ta.addEventListener('scroll', sync);
+  gut.parentElement.addEventListener('click', (e) => {
+    const el = e.target.closest('.gl');
+    if (el && +el.dataset.line <= lines().length) toggleBp(+el.dataset.line);
+  });
+  gut.parentElement.addEventListener('wheel', (e) => { ta.scrollTop += e.deltaY; e.preventDefault(); }, { passive: false });
+
+  ta.addEventListener('keydown', (e) => {
+    const v = ta.value, s = ta.selectionStart, en = ta.selectionEnd;
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      const ls = v.lastIndexOf('\n', s - 1) + 1;
+      if (s === en && !e.shiftKey) { replaceRange(s, en, '    '); return; }
+      const le = v.indexOf('\n', en - (en > s && v[en - 1] === '\n' ? 1 : 0));
+      const end = le < 0 ? v.length : le;
+      const block = v.slice(ls, end).split('\n');
+      const nb = block.map((l) => e.shiftKey ? l.replace(/^( {1,4}|\t)/, '') : '    ' + l).join('\n');
+      ta.setRangeText(nb, ls, end, 'select');
+      ta.dispatchEvent(new Event('input'));
+    } else if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
+      const ls = v.lastIndexOf('\n', s - 1) + 1;
+      const indent = /^[ \t]*/.exec(v.slice(ls, s))[0];
+      const before = v.slice(ls, s);
+      const lab = /^\s*[A-Za-z_.$][\w.$]*:\s*$/.test(before) ? '    ' : '';
+      e.preventDefault();
+      replaceRange(s, en, '\n' + (lab || indent));
+    } else if ((e.ctrlKey || e.metaKey) && e.key === '/') {
+      e.preventDefault();
+      const ls = v.lastIndexOf('\n', s - 1) + 1, le0 = v.indexOf('\n', en), le = le0 < 0 ? v.length : le0;
+      const block = v.slice(ls, le).split('\n');
+      const all = block.every((l) => /^\s*#/.test(l) || !l.trim());
+      const nb = block.map((l) => all ? l.replace(/^(\s*)# ?/, '$1') : (l.trim() ? '# ' + l : l)).join('\n');
+      ta.setRangeText(nb, ls, le, 'select');
+      ta.dispatchEvent(new Event('input'));
+    }
+  });
+  function replaceRange(a, b, text) {
+    ta.setRangeText(text, a, b, 'end');
+    ta.dispatchEvent(new Event('input'));
+  }
+
+  return {
+    value: () => ta.value,
+    set(v) { ta.value = v; ta.scrollTop = 0; store.set('src', v); if (S.P) S.stale = v !== S.P.src; schedule(); },
+    refresh: schedule,
+    decorate,
+    setErrors(set) { errLines = set; schedule(); },
+    setPcLine(n) { if (n !== pcLine) { pcLine = n; schedule(); } },
+    gotoLine(n) {
+      const L = lines();
+      let pos = 0;
+      for (let i = 0; i < n - 1 && i < L.length; i++) pos += L[i].length + 1;
+      ta.focus();
+      ta.setSelectionRange(pos, pos + (L[n - 1] || '').length);
+      const lh = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lh')) || 20;
+      ta.scrollTop = Math.max(0, (n - 1) * lh - ta.clientHeight / 3);
+    },
+  };
+})();
+
+function showErrors(res) {
+  const box = $('#asmErrors');
+  box.innerHTML = '';
+  const set = new Set();
+  for (const e of res.errors) {
+    set.add(e.line);
+    const d = document.createElement('div');
+    d.textContent = `Line ${e.line}: ${e.msg}`;
+    d.onclick = () => editor.gotoLine(e.line);
+    box.appendChild(d);
+  }
+  for (const w of res.warnings || []) {
+    const d = document.createElement('div');
+    d.className = 'warn';
+    d.textContent = `Line ${w.line}: warning: ${w.msg}`;
+    d.onclick = () => editor.gotoLine(w.line);
+    box.appendChild(d);
+  }
+  editor.setErrors(set);
+}
+
+/* ======================================================================== */
+/* Examples                                                                 */
+/* ======================================================================== */
+const EXAMPLES = {
+  'Hello world': `# Hello world - prints with Venus-style ecalls (a0 = service number)
+.data
+msg:    .asciz "Hello from the Hazard3 RISC-V core!\\n"
+
+.text
+main:
+    li a0, 4            # 4 = print_string
+    la a1, msg          # a1 = address of the string
+    ecall
+
+    li a0, 1            # 1 = print_int
+    li a1, 42
+    ecall
+
+    li a0, 11           # 11 = print_char
+    li a1, '\\n'
+    ecall
+
+    li a0, 10           # 10 = exit
+    ecall
+`,
+  'Loop: sum 1..100': `# Add up 1 + 2 + ... + 100 and print the result.
+.text
+main:
+    li t0, 1            # i = 1
+    li t1, 100          # limit
+    li t2, 0            # sum = 0
+loop:
+    add t2, t2, t0      # sum += i
+    addi t0, t0, 1      # i++
+    ble t0, t1, loop    # while (i <= 100)
+
+    li a0, 1            # print_int(sum)
+    mv a1, t2
+    ecall
+    li a0, 10           # exit
+    ecall
+`,
+  'Recursion: factorial': `# Recursive factorial using the stack and the calling convention.
+.data
+prompt: .asciz "10! = "
+.text
+main:
+    li a0, 4
+    la a1, prompt
+    ecall
+
+    li a0, 10
+    jal ra, fact        # a0 = fact(10)
+
+    mv a1, a0
+    li a0, 1            # print_int
+    ecall
+    li a0, 10
+    ecall
+
+# int fact(int n) { return n <= 1 ? 1 : n * fact(n - 1); }
+fact:
+    addi sp, sp, -8
+    sw ra, 4(sp)
+    sw a0, 0(sp)
+    li t0, 1
+    bgt a0, t0, recurse
+    li a0, 1
+    addi sp, sp, 8
+    ret
+recurse:
+    addi a0, a0, -1
+    jal ra, fact        # a0 = fact(n - 1)
+    lw t1, 0(sp)        # t1 = n
+    mul a0, a0, t1
+    lw ra, 4(sp)
+    addi sp, sp, 8
+    ret
+`,
+  'Array: find the maximum': `# Walk an array in .data and find the largest element.
+.data
+arr:    .word 12, -5, 99, 3, 42, 7, 64, -100
+len:    .word 8
+.text
+main:
+    la t0, arr          # t0 = &arr[0]
+    lw t1, len          # t1 = number of elements
+    lw t2, 0(t0)        # best = arr[0]
+    li t3, 1            # i = 1
+loop:
+    bge t3, t1, done
+    sh2add t4, t3, t0   # t4 = &arr[i]  (Zba: t0 + i*4)
+    lw t5, 0(t4)
+    max t2, t2, t5      # Zbb: best = max(best, arr[i])
+    addi t3, t3, 1
+    j loop
+done:
+    li a0, 1
+    mv a1, t2
+    ecall
+    li a0, 10
+    ecall
+`,
+  'Timing with real cycle counts': `# The counters are the real Hazard3 ones. Compare a multiply loop
+# with a shift loop - try changing the loop count.
+.data
+msg1: .asciz "mul loop cycles: "
+msg2: .asciz "\\nshift loop cycles: "
+.text
+main:
+    li s1, 1000
+    rdcycle s2          # start
+    li t0, 0
+1:  mul t1, t0, t0
+    addi t0, t0, 1
+    blt t0, s1, 1b
+    rdcycle s3          # end
+    sub s3, s3, s2
+
+    rdcycle s2
+    li t0, 0
+2:  slli t1, t0, 3
+    addi t0, t0, 1
+    blt t0, s1, 2b
+    rdcycle s4
+    sub s4, s4, s2
+
+    li a0, 4
+    la a1, msg1
+    ecall
+    li a0, 1
+    mv a1, s3
+    ecall
+    li a0, 4
+    la a1, msg2
+    ecall
+    li a0, 1
+    mv a1, s4
+    ecall
+    li a0, 10
+    ecall
+`,
+  'Blink the onboard LED': `# Blink the Pico 2 W's LED 10 times (Pico-specific ecalls).
+.text
+main:
+    li s0, 10
+loop:
+    li a0, 0x110        # led(a1)
+    li a1, 1
+    ecall
+    li a0, 0x100        # sleep_ms(a1)
+    li a1, 200
+    ecall
+    li a0, 0x110
+    li a1, 0
+    ecall
+    li a0, 0x100
+    li a1, 200
+    ecall
+    addi s0, s0, -1
+    bnez s0, loop
+    li a0, 10
+    ecall
+`,
+  'GPIO: button and LED': `# Wire an LED (with resistor) to GP15 and a button from GP14 to GND.
+# The LED follows the button for 10 seconds.
+.text
+main:
+    li a0, 0x111        # gpio_mode(14, 2 = input with pull-up)
+    li a1, 14
+    li a2, 2
+    ecall
+    li a0, 0x111        # gpio_mode(15, 1 = output)
+    li a1, 15
+    li a2, 1
+    ecall
+    li s0, 1000         # 1000 x 10 ms
+loop:
+    li a0, 0x113        # a0 = gpio_read(14)  (0 when pressed)
+    li a1, 14
+    ecall
+    seqz a2, a0         # pressed -> 1
+    li a0, 0x112        # gpio_write(15, a2)
+    li a1, 15
+    ecall
+    li a0, 0x100        # sleep 10 ms
+    li a1, 10
+    ecall
+    addi s0, s0, -1
+    bnez s0, loop
+    li a0, 10
+    ecall
+`,
+  'Heap: sbrk': `# Ask for memory with sbrk (ecall 9) and fill it with squares.
+.text
+main:
+    li a0, 9            # sbrk(40) -> a0 = pointer
+    li a1, 40
+    ecall
+    mv s0, a0
+    li t0, 0
+fill:
+    mul t1, t0, t0
+    sh2add t2, t0, s0
+    sw t1, 0(t2)
+    addi t0, t0, 1
+    li t3, 10
+    blt t0, t3, fill
+    # open the Memory tab and press "Heap" to see the squares
+    lw a1, 36(s0)       # 81
+    li a0, 1
+    ecall
+    li a0, 10
+    ecall
+`,
+  'Bit tricks (Zbb/Zbs)': `# Hazard3 implements the bit-manipulation extensions.
+.data
+nl: .asciz "\\n"
+.text
+main:
+    li s0, 0x00F0F000
+    clz a1, s0          # leading zeros
+    jal print
+    ctz a1, s0          # trailing zeros
+    jal print
+    cpop a1, s0         # number of 1 bits
+    jal print
+    bseti a1, zero, 31  # 0x80000000 (prints as a negative number)
+    jal print
+    li s1, 0x12345678
+    rev8 a1, s1         # byte swap -> 0x78563412
+    li a0, 34           # print_hex
+    ecall
+    li a0, 10
+    ecall
+print:
+    li a0, 1
+    ecall
+    li a0, 4
+    la a1, nl
+    ecall
+    ret
+`,
+  'Traps: what errors look like': `# Each of these stops the program with an explanation.
+# Uncomment one at a time.
+.data
+x: .word 5
+.text
+main:
+    la t0, main
+    sw zero, 0(t0)      # store into the (read-only) code segment
+    # lw t1, 2(t0)      # misaligned load
+    # li t0, 0x20000000
+    # lw t1, 0(t0)      # outside your sandbox
+    # csrw mstatus, t0  # privileged CSR in user mode
+    # j .               # infinite loop: press Stop (or wait for the time limit)
+    li a0, 10
+    ecall
+`,
+};
+
+/* ======================================================================== */
+/* Help                                                                     */
+/* ======================================================================== */
+const ECALLS = [
+  ['1', 'print_int', 'a1 = integer', 'Prints a1 as a signed decimal'],
+  ['4', 'print_string', 'a1 = address', 'Prints the zero-terminated string at a1'],
+  ['9', 'sbrk', 'a1 = bytes', 'a0 = address of the new memory (heap), or -1'],
+  ['10', 'exit', '', 'Ends the program (exit code 0)'],
+  ['11', 'print_char', 'a1 = character', 'Prints one character'],
+  ['17', 'exit2', 'a1 = exit code', 'Ends the program with a1 as the exit code'],
+  ['34', 'print_hex', 'a1 = integer', 'Prints a1 as 0x%08x'],
+  ['35', 'print_bin', 'a1 = integer', 'Prints a1 as 32 binary digits'],
+  ['36', 'print_unsigned', 'a1 = integer', 'Prints a1 as an unsigned decimal'],
+  ['0x100', 'sleep_ms', 'a1 = milliseconds (max 60000)', 'Waits (the core stays in your program\'s control)'],
+  ['0x101', 'time_us', '', 'a0 = microseconds since the program was loaded (a1 = high word)'],
+  ['0x102', 'random', '', 'a0 = a random 32-bit number (hardware TRNG)'],
+  ['0x110', 'led', 'a1 = 0 off / 1 on', 'The Pico 2 W\'s onboard LED'],
+  ['0x111', 'gpio_mode', 'a1 = pin, a2 = mode', 'mode 0 input, 1 output, 2 input + pull-up, 3 input + pull-down'],
+  ['0x112', 'gpio_write', 'a1 = pin, a2 = 0/1', 'Drive an output pin (becomes an output if needed)'],
+  ['0x113', 'gpio_read', 'a1 = pin', 'a0 = 0 or 1'],
+  ['0x114', 'gpio_toggle', 'a1 = pin', 'Flip an output pin'],
+];
+
+function renderHelpLayout() {
+  const el = $('#memLayout');
+  if (!el) return;
+  const i = info();
+  el.innerHTML = `<table>
+    <tr><th>Region</th><th>Addresses</th><th>Your code may</th></tr>
+    <tr><td>.text (code)</td><td><code>${hex8(i.text)}</code> - <code>${hex8(i.text + i.textSize - 1)}</code></td><td>read, execute (not write)</td></tr>
+    <tr><td>.data, then heap (sbrk)</td><td><code>${hex8(i.rw)}</code> - <code>${hex8(i.heapLimit - 1)}</code></td><td>read, write</td></tr>
+    <tr><td>stack (grows down)</td><td>up to <code>${hex8(i.end - 1)}</code>, sp starts at <code>${hex8(i.sp)}</code></td><td>read, write</td></tr>
+    <tr><td>everything else</td><td>Wi-Fi firmware, peripherals, ROM...</td><td>nothing - access faults</td></tr></table>`;
+}
+
+function buildHelp() {
+  const groups = {};
+  for (const ins of Object.values(RVASM.INSTR)) (groups[ins.ext] = groups[ins.ext] || []).push(ins);
+  const extNames = { I: 'RV32I base', M: 'M - multiply/divide', A: 'A - atomics', Zicsr: 'Zicsr - control/status registers',
+                     Zifencei: 'Zifencei', Zba: 'Zba - address generation', Zbb: 'Zbb - basic bit manipulation',
+                     'Zbb/Zbkb': 'Zbb', Zbs: 'Zbs - single-bit operations', Zbkb: 'Zbkb - bit manipulation for crypto', Priv: 'Privileged (trap in user mode)' };
+  if (groups['Zbb/Zbkb']) { groups.Zbb = (groups.Zbb || []).concat(groups['Zbb/Zbkb']); delete groups['Zbb/Zbkb']; }
+  let insHtml = '';
+  for (const ext of ['I', 'M', 'A', 'Zicsr', 'Zifencei', 'Zba', 'Zbb', 'Zbs', 'Zbkb', 'Priv']) {
+    if (!groups[ext]) continue;
+    insHtml += `<h3>${esc(extNames[ext] || ext)}</h3><table class="instab"><tr><th>Instruction</th><th>What it does</th><th>Example</th></tr>`;
+    for (const i of groups[ext]) insHtml += `<tr><td><code>${esc(i.name)}</code></td><td>${esc(i.desc)}</td><td><code>${esc(i.ex)}</code></td></tr>`;
+    insHtml += '</table>';
+  }
+  const pseudo = RVASM.PSEUDO_DOC.map(([a, b, c]) => `<tr><td><code>${esc(a)}</code></td><td><code>${esc(b)}</code></td><td>${esc(c)}</td></tr>`).join('');
+  const regs = ABI.map((n, i) => {
+    const role = i === 0 ? 'always 0' : i === 1 ? 'return address' : i === 2 ? 'stack pointer' : i === 3 ? 'global pointer (starts at .data)' :
+      i === 4 ? 'thread pointer' : (i >= 5 && i <= 7) || i >= 28 ? 'temporary (caller-saved)' : i === 8 ? 'saved / frame pointer' :
+      i === 9 || (i >= 18 && i <= 27) ? 'saved (callee-saved)' : i <= 11 ? 'argument / return value' : 'argument';
+    return `<tr><td><code>x${i}</code></td><td><code>${n}</code></td><td>${role}</td></tr>`;
+  }).join('');
+  const ecalls = ECALLS.map(([n, name, a, d]) => `<tr><td><code>${n}</code></td><td><code>${name}</code></td><td>${esc(a)}</td><td>${esc(d)}</td></tr>`).join('');
+
+  $('#help').innerHTML = `
+<h1 style="margin-top:0">PicoRV Lab help</h1>
+<div class="toc"><a href="#h-quick">Quick start</a><a href="#h-mem">Memory</a><a href="#h-ecall">Ecalls</a><a href="#h-ins">Instructions</a>
+<a href="#h-pseudo">Pseudo-instructions</a><a href="#h-dir">Directives</a><a href="#h-regs">Registers</a><a href="#h-err">Errors</a>
+<a href="#h-keys">Shortcuts</a><a href="#h-how">How it works</a><a href="#h-venus">vs. Venus</a></div>
+
+<h2 id="h-quick">Quick start</h2>
+<ol>
+<li>Write RISC-V assembly in the <b>Editor</b> (or pick one from <b>Examples</b>).</li>
+<li>Press <b>Assemble &amp; Simulate</b>. Errors show under the editor - click one to jump to the line.</li>
+<li>In the <b>Simulator</b>: <b>Run</b> runs at full speed on the real core, <b>Step</b> runs one instruction,
+<b>Prev</b> undoes steps, <b>Reset</b> reloads the program, <b>Stop</b> halts a running program.</li>
+<li>Click the dot at the left of a row (or a line number in the editor) to set a <b>breakpoint</b>. <code>ebreak</code> in your code also pauses.</li>
+<li>Click a register or a memory word while paused to edit it.</li>
+</ol>
+<div class="note">Your program really runs on the RP2350's Hazard3 RISC-V core 1, in user mode, at 150 MHz. The Arm core 0 runs Wi-Fi and
+this page, and acts as the debugger. Cycle and instruction counts come from the hardware counters.</div>
+
+<h2 id="h-mem">Memory layout</h2>
+<p>Your program lives in a 64 KB sandbox. Anything outside it is protected by the RISC-V PMP, so a stray pointer gives
+you an access fault instead of crashing the Pico.</p>
+<div id="memLayout"></div>
+<p>Addresses are real physical addresses, so they differ from Venus (which puts .text at 0 and .data at 0x10000000).
+Use labels (<code>la</code>, <code>lw rd, label</code>) rather than hard-coded addresses and your code works in both.</p>
+<p>Programs start at the first instruction in <code>.text</code> (or at <code>_start</code> if you define it; there's a setting to start at <code>main</code>).
+<code>ra</code> starts out pointing just past your code, so a final <code>ret</code> from the top level ends the program like an exit.</p>
+
+<h2 id="h-ecall">Ecalls (system calls)</h2>
+<p>Put the service number in <b>a0</b>, arguments in <b>a1</b>/<b>a2</b>, then <code>ecall</code>. These match Venus;
+the 0x1xx ones are extras for the Pico.</p>
+<table><tr><th>a0</th><th>Name</th><th>Arguments</th><th>Result</th></tr>${ecalls}</table>
+<p>GPIO pins allowed by default: GP0-GP22 and GP26-GP28 (GP23/24/25/29 belong to the Wi-Fi chip). Pins you touched are reset
+to inputs when you reassemble or press Reset.</p>
+
+<h2 id="h-ins">Instructions</h2>
+<p>Everything the Hazard3 core implements except compressed instructions (the assembler always emits 32-bit encodings).</p>
+${insHtml}
+
+<h2 id="h-pseudo">Pseudo-instructions</h2>
+<table><tr><th>Write</th><th>Becomes</th><th>Meaning</th></tr>${pseudo}</table>
+
+<h2 id="h-dir">Directives and syntax</h2>
+<table>
+<tr><td><code>.text</code> / <code>.data</code></td><td>Switch between code and data (<code>.rodata</code>, <code>.bss</code> go to data)</td></tr>
+<tr><td><code>.word a, b, ...</code></td><td>32-bit values (numbers or labels)</td></tr>
+<tr><td><code>.half</code> / <code>.byte</code> / <code>.dword</code></td><td>16 / 8 / 64-bit values</td></tr>
+<tr><td><code>.asciz "text"</code></td><td>String with a zero byte at the end (also <code>.asciiz</code>, <code>.string</code>; <code>.ascii</code> has no zero)</td></tr>
+<tr><td><code>.space n</code></td><td>n zero bytes (also <code>.zero</code>, <code>.skip</code>)</td></tr>
+<tr><td><code>.align n</code></td><td>Align to 2<sup>n</sup> bytes (<code>.p2align n</code> same; <code>.balign n</code> = n bytes)</td></tr>
+<tr><td><code>.equ NAME, value</code></td><td>Named constant (also <code>.set</code>, <code>.eqv</code>)</td></tr>
+<tr><td><code>.globl</code>, <code>.type</code>, ...</td><td>Accepted and ignored</td></tr>
+</table>
+<p>Comments start with <code>#</code> (or <code>//</code>). Numbers: <code>42</code>, <code>-7</code>, <code>0x2A</code>, <code>0b101010</code>, <code>'A'</code>.
+Expressions like <code>arr+8</code>, <code>(N*4)-1</code>, <code>%hi(label)</code> and <code>%lo(label)</code> work.
+GNU-style local labels (<code>1:</code> with <code>1b</code> / <code>1f</code>) are supported. Loads/stores accept <code>8(sp)</code> and <code>(sp)</code>.</p>
+
+<h2 id="h-regs">Registers and calling convention</h2>
+<table><tr><th>Register</th><th>ABI name</th><th>Use</th></tr>${regs}</table>
+
+<h2 id="h-err">When something goes wrong</h2>
+<table>
+<tr><th>Message</th><th>Usual cause</th></tr>
+<tr><td>Instruction access fault</td><td>Jumped somewhere that isn't code: a bad <code>jr</code>, <code>ret</code> with a corrupted <code>ra</code>, or jumping into .data.</td></tr>
+<tr><td>Illegal instruction</td><td>Running past your code (executing zeros), or a privileged instruction / CSR in user mode.</td></tr>
+<tr><td>Load / store access fault</td><td>An address outside the sandbox (often a missing <code>la</code>, or a register holding a value instead of a pointer). Stores to .text fault too: code is read-only.</td></tr>
+<tr><td>Misaligned load / store</td><td><code>lw</code>/<code>sw</code> need addresses divisible by 4, <code>lh</code>/<code>sh</code> by 2. Hazard3 doesn't do misaligned accesses in hardware.</td></tr>
+<tr><td>Paused (time limit)</td><td>The program ran longer than the limit in Settings (default 10 s). Probably an infinite loop.</td></tr>
+<tr><td>Core 1 was reset</td><td>The RISC-V core stopped responding and the firmware restarted it. Press Reset to reload your program.</td></tr>
+</table>
+<p>After an error you can press <b>Prev</b> to step back (if you were stepping) or <b>Reset</b> to start again.</p>
+
+<h2 id="h-keys">Keyboard shortcuts</h2>
+<table>
+<tr><td><kbd>Ctrl</kbd>+<kbd>Enter</kbd></td><td>Assemble &amp; simulate</td></tr>
+<tr><td><kbd>F5</kbd></td><td>Run</td></tr>
+<tr><td><kbd>F10</kbd></td><td>Step</td></tr>
+<tr><td><kbd>Shift</kbd>+<kbd>F10</kbd></td><td>Prev (back-step)</td></tr>
+<tr><td><kbd>Esc</kbd></td><td>Stop</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>/</kbd></td><td>Comment / uncomment lines</td></tr>
+<tr><td><kbd>Tab</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd></td><td>Indent / unindent</td></tr>
+</table>
+
+<h2 id="h-how">How it works</h2>
+<p>The RP2350 has two processor "sockets", each with an Arm Cortex-M33 and a Hazard3 RISC-V core, and only one of each pair runs.
+This firmware boots normally on Arm, then resets just socket 1 with the architecture-select register set to RISC-V, so you get
+one Arm core and one RISC-V core at the same time.</p>
+<ul>
+<li><b>Sandbox:</b> a tiny machine-mode supervisor on core 1 runs your code in user mode with PMP regions for code (read/execute), data+stack (read/write)
+and a deny-everything region for the rest. User mode can't touch CSRs other than the cycle/instret counters.</li>
+<li><b>Run:</b> full speed. A 1 ms timer tick lets the Arm core stop it at any time, and enforces the time limit.</li>
+<li><b>Step:</b> Hazard3 has no software single-step, so the Arm core decodes the instruction, plants a <code>c.ebreak</code> wherever it could go next, and lets it run.
+Before each step it saves the bytes that instruction will overwrite, which is what makes <b>Prev</b> work.</li>
+<li><b>Breakpoints:</b> the same <code>c.ebreak</code> trick, planted before a Run.</li>
+<li><b>Ecalls:</b> trap to the supervisor, which hands them to the Arm core.</li>
+<li><b>Counts:</b> mcycle/minstret are read on every entry/exit of user mode and the fixed overhead is calibrated away at boot.</li>
+</ul>
+
+<h2 id="h-venus">Differences from Venus</h2>
+<ul>
+<li>Real hardware: timing is real, and Run can't be undone (history covers single steps only).</li>
+<li>Addresses are the sandbox's real addresses (see Memory layout).</li>
+<li>No file ecalls (13-16), no floating point (Hazard3 has no FPU).</li>
+<li>Extra instructions: Zba/Zbb/Zbs/Zbkb bit manipulation and atomics, all running natively.</li>
+<li>Extra ecalls for sleeping, timing, the LED and GPIO.</li>
+</ul>`;
+  renderHelpLayout();
+}
+
+/* ======================================================================== */
+/* Wiring                                                                   */
+/* ======================================================================== */
+function init() {
+  applyTheme();
+  buildRegs();
+  buildHelp();
+  $('#regFmt').value = settings.regFmt;
+
+  const ex = $('#examples');
+  for (const k of Object.keys(EXAMPLES)) { const o = document.createElement('option'); o.value = k; o.textContent = k; ex.appendChild(o); }
+  ex.addEventListener('change', () => {
+    const k = ex.value;
+    ex.value = '';
+    if (!k) return;
+    const cur = editor.value();
+    if (cur.trim() && cur !== store.get('lastExample', '') && !confirm('Replace the code in the editor with this example?')) return;
+    editor.set(EXAMPLES[k]);
+    store.set('lastExample', EXAMPLES[k]);
+    S.bpLines.clear(); store.set('bps', []);
+    showErrors({ errors: [] });
+  });
+
+  editor.set(store.get('src', null) ?? EXAMPLES['Hello world']);
+
+  // Re-attach to the program from the last visit: if the Pico still has it loaded
+  // (even running), nothing is reloaded.
+  const lp = store.get('lastProg', null);
+  if (lp && lp.src && lp.id) {
+    const res = assembleSource(lp.src, info());
+    if (res.ok) { S.P = { id: lp.id >>> 0, res, src: lp.src }; S.stale = editor.value() !== lp.src; renderListing(); }
+  }
+
+  $$('nav.tabs button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+  $('#btnAssemble').addEventListener('click', assembleAndLoad);
+  $('#btnRun').addEventListener('click', doRun);
+  $('#btnStep').addEventListener('click', doStep);
+  $('#btnPrev').addEventListener('click', doPrev);
+  $('#btnReset').addEventListener('click', doReset);
+  $('#btnStop').addEventListener('click', doStop);
+  $('#btnClear').addEventListener('click', () => { $('#console').textContent = ''; conTextNode = null; });
+
+  $('#btnDownload').addEventListener('click', () => {
+    const blob = new Blob([editor.value()], { type: 'text/plain' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'program.s';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  });
+  $('#btnOpen').addEventListener('click', () => $('#fileInput').click());
+  $('#fileInput').addEventListener('change', (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    if (f.size > 512 * 1024) { toast('That file is too big for an assembly program'); return; }
+    f.text().then((t) => { editor.set(t); S.bpLines.clear(); store.set('bps', []); showErrors({ errors: [] }); });
+    e.target.value = '';
+  });
+
+  $('#listing').addEventListener('click', (e) => {
+    const td = e.target.closest('td.bpc');
+    if (!td) return;
+    const tr = td.parentElement;
+    if (tr.classList.contains('data')) return;
+    if (S.stale) { toast('Reassemble first - the source changed'); return; }
+    toggleBp(+tr.dataset.line);
+  });
+  $('#regs').addEventListener('click', onRegClick);
+  $('#mem').addEventListener('click', onMemClick);
+  $('#regFmt').addEventListener('change', (e) => { settings.regFmt = e.target.value; saveSettings(); renderRegs(); renderMemTable(); });
+
+  $$('.subtabs button').forEach((b) => b.addEventListener('click', () => {
+    S.side = b.dataset.side;
+    $$('.subtabs button').forEach((x) => x.classList.toggle('active', x === b));
+    $('#regsPane').hidden = S.side !== 'regs';
+    $('#memPane').hidden = S.side !== 'mem';
+    if (S.side === 'mem') refreshMem(true);
+  }));
+  $$('[data-mem]').forEach((b) => b.addEventListener('click', () => memJump(b.dataset.mem)));
+  $('#memUp').addEventListener('click', () => S.memBase !== null && setMemBase(S.memBase - 256));
+  $('#memDown').addEventListener('click', () => S.memBase !== null && setMemBase(S.memBase + 256));
+  $('#memAddr').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    const v = parseUserNum($('#memAddr').value);
+    if (v === null) { toast('Enter a hex address like 0x20014000, or a label'); return; }
+    setMemBase(v);
+  });
+
+  // settings
+  const dlg = $('#settingsDlg');
+  $('#btnSettings').addEventListener('click', () => {
+    $('#setLimit').value = settings.timeLimit; $('#setMain').checked = settings.startAtMain;
+    $('#setHist').value = settings.histLimit; $('#setFont').value = settings.fontSize;
+    $('#setTheme').value = settings.theme; $('#setHost').value = settings.host;
+    if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
+  });
+  $('#setClose').addEventListener('click', () => {
+    const lim = Number($('#setLimit').value);
+    settings.timeLimit = Number.isFinite(lim) ? Math.min(3600, Math.max(0, lim)) : 10;
+    settings.startAtMain = $('#setMain').checked;
+    settings.histLimit = Math.min(200000, Math.max(100, Number($('#setHist').value) || 20000));
+    settings.fontSize = Math.min(24, Math.max(10, Number($('#setFont').value) || 14));
+    settings.theme = $('#setTheme').value;
+    const host = $('#setHost').value.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+    const hostChanged = host !== settings.host;
+    settings.host = host;
+    saveSettings(); applyTheme(); editor.refresh();
+    if (net.open) sendLimit();
+    if (hostChanged) { net.stopped = false; net.drop(); }
+    if (dlg.close) dlg.close(); else dlg.removeAttribute('open');
+  });
+  $('#btnResetCore').addEventListener('click', () => { if (net.send(new Uint8Array([0x0C]))) toast('Restarting core 1...'); });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.target.closest && e.target.closest('dialog')) return;
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); assembleAndLoad(); return; }
+    if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) { e.preventDefault(); store.set('src', editor.value()); toast('Saved in this browser'); return; }
+    if (e.key === 'F5') { e.preventDefault(); doRun(); }
+    else if (e.key === 'F10' && e.shiftKey) { e.preventDefault(); doPrev(); }
+    else if (e.key === 'F10') { e.preventDefault(); doStep(); }
+    else if (e.key === 'Escape') { doStop(); }
+  });
+  window.addEventListener('beforeunload', () => store.set('src', editor.value()));
+
+  renderStatus();
+  updateButtons();
+  net.connect();
+}
+
+window.addEventListener('error', (e) => { try { logLine('error', 'UI error: ' + e.message); } catch (x) { /* ignore */ } });
+init();
+})();
+
+</script>
+</body>
+</html>
