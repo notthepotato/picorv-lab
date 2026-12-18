@@ -189,3 +189,7 @@ The steps, in order:
   can't be undone.
 - Addresses are real physical addresses (around `0x2001xxxx`), not Venus's
   `0x00000000` / `0x10000000`. Use labels and your code works in both.
+
+## License
+
+MIT, see [LICENSE](LICENSE). `pico_sdk_import.cmake` is copied from the Raspberry Pi Pico SDK and keeps its BSD-3-Clause license (see the header in that file).
