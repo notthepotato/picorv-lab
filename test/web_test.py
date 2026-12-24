@@ -137,6 +137,32 @@ def simulator_checks(page):
     click("#btnStop")
     run("li a0, 10\necall")
     wait("no board for a program that doesn't use it", status("Exited (code 0)") + " && document.querySelector('#board').hidden")
+    # a link with a program in it, opened by someone who has never been here, and by someone with work of their own
+    page.click("text=Editor")
+    program = "# caf\u00e9 \u2713\nli a0, 10\necall\n"
+    page.fill("#code", program)
+    page.evaluate("navigator.clipboard ? navigator.clipboard.writeText = async (t) => { window.copied = t; } : 0")
+    page.click("#btnShare")
+    page.wait_for_function("window.copied")
+    link = page.evaluate("window.copied")
+    if not link.startswith("https://notthepotato.github.io/picorv-lab/#code="):
+        failed.append(f"simulator: the link is {link}")
+    for own, asks in [(None, False), ("# my own work", True)]:
+        other = page.context.browser.new_page()
+        asked = []
+        other.on("dialog", lambda d: (asked.append(d.message), d.dismiss()))
+        other.goto(page.url)
+        if own:
+            other.fill("#code", own)
+        other.evaluate(f"location.hash = '{link.split('#')[1]}'")
+        other.wait_for_timeout(300)
+        if other.input_value("#code") != (own or program) or bool(asked) != asks or "#" in other.url:
+            failed.append(f"simulator: a link gave {other.input_value('#code')!r}, asked {asked}")
+        other.evaluate(f"location.hash = '{link.split('#')[1][:-9]}'")
+        other.wait_for_timeout(300)
+        if "damaged" not in other.evaluate("document.querySelector('#toast').textContent"):
+            failed.append("simulator: a link that was cut off isn't noticed")
+        other.close()
     print("ok    simulator" if not failed else "FAIL  simulator")
     return failed
 

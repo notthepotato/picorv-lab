@@ -175,6 +175,7 @@ dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16
       <select id="examples"><option value="">Examples...</option></select>
       <button id="btnOpen">Open .s</button>
       <button id="btnDownload">Download .s</button>
+      <button id="btnShare" title="Copy a link that opens this program in a browser, without a Pico">Copy link</button>
       <input type="file" id="fileInput" accept=".s,.S,.asm,.txt" hidden>
       <span class="hint hide-narrow">Click a line number to set a breakpoint. <kbd>Ctrl</kbd>+<kbd>Enter</kbd> assembles.</span>
     </div>
@@ -3165,6 +3166,59 @@ Before each step it saves the bytes that instruction will overwrite, which is wh
 /* ======================================================================== */
 /* Wiring                                                                   */
 /* ======================================================================== */
+/* ---- links with a program in them: #code=(deflated, base64url) --------- */
+const SHARE_URL = 'https://notthepotato.github.io/picorv-lab/';
+const MAX_SHARED = 512 * 1024;
+async function pump(bytes, transform, limit = Infinity) {
+  const reader = new Blob([bytes]).stream().pipeThrough(transform).getReader(), parts = [];
+  let n = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if ((n += value.length) > limit) throw new Error('too big');
+    parts.push(value);
+  }
+  return new Uint8Array(await new Blob(parts).arrayBuffer());
+}
+async function shareLink(src) {
+  const z = await pump(new TextEncoder().encode(src), new CompressionStream('deflate-raw'));
+  let s = '';
+  for (const b of z) s += String.fromCharCode(b);
+  /* the Pico's address or a file is no use to anyone else */
+  const page = location.protocol === 'https:' ? location.origin + location.pathname : SHARE_URL;
+  return page + '#code=' + btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+async function openSharedProgram() {
+  const m = /^#code=([\w-]+)$/.exec(location.hash);
+  if (!m) return;
+  history.replaceState(null, '', location.pathname + location.search);   // reloading keeps what's been changed since
+  let src;
+  try {
+    const z = Uint8Array.from(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+    src = new TextDecoder('utf-8', { fatal: true }).decode(await pump(z, new DecompressionStream('deflate-raw'), MAX_SHARED));
+  } catch (e) { toast('That link is damaged: part of the program is missing'); return; }
+  const cur = editor.value();
+  if (src === cur) return;
+  if (cur.trim() && !Object.values(EXAMPLES).includes(cur) && !confirm('Replace the code in the editor with the program from the link?')) return;
+  editor.set(src);
+  S.bpLines.clear(); store.set('bps', []);
+  showErrors({ errors: [] });
+  showTab('editor');
+}
+async function copyLink() {
+  let url;
+  try { url = await shareLink(editor.value()); } catch (e) { toast("This browser can't make links"); return; }
+  try { await navigator.clipboard.writeText(url); } catch (e) {      // http pages (the Pico's) have no clipboard
+    const t = document.createElement('textarea');
+    t.value = url; t.style.position = 'fixed'; t.style.opacity = '0';
+    document.body.appendChild(t); t.select();
+    const ok = document.execCommand('copy');
+    t.remove();
+    if (!ok) { prompt('Copy this link:', url); return; }
+  }
+  toast(url.length > 8000 ? 'Link copied. It is long, so some apps may cut it off' : 'Link copied');
+}
+
 function init() {
   applyTheme();
   buildRegs();
@@ -3217,6 +3271,8 @@ function init() {
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   });
+  $('#btnShare').addEventListener('click', copyLink);
+  window.addEventListener('hashchange', openSharedProgram);
   $('#btnOpen').addEventListener('click', () => $('#fileInput').click());
   $('#fileInput').addEventListener('change', (e) => {
     const f = e.target.files[0];
@@ -3294,6 +3350,7 @@ function init() {
   renderStatus();
   updateButtons();
   net.connect();
+  openSharedProgram();
 }
 
 window.addEventListener('error', (e) => { try { logLine('error', 'UI error: ' + e.message); } catch (x) { /* ignore */ } });
