@@ -15,7 +15,7 @@
 #include "wifi.h"
 
 static net_mode_t mode = NET_DOWN;
-static uint64_t   t_start_us, t_down_us;
+static uint64_t   t_start_us, t_down_us, t_join_us;
 static bool       mdns_started;
 static struct netif *mdns_netif;
 static char       ip_str[20] = "-";
@@ -57,13 +57,18 @@ static void start_ap(const char *why) {
            AP_SSID, AP_PASSWORD, ip_str);
 }
 
+static bool join(void) {
+    const char *pw = WIFI_PASSWORD[0] ? WIFI_PASSWORD : NULL;
+    uint32_t auth = pw ? CYW43_AUTH_WPA2_AES_PSK : CYW43_AUTH_OPEN;
+    t_join_us = time_us_64();
+    return cyw43_arch_wifi_connect_async(WIFI_SSID, pw, auth) == 0;
+}
+
 static void start_sta(void) {
     cyw43_arch_enable_sta_mode();
     netif_set_hostname(&cyw43_state.netif[CYW43_ITF_STA], HOSTNAME);
     printf("[wifi] joining \"%s\"...\n", WIFI_SSID);
-    const char *pw = WIFI_PASSWORD[0] ? WIFI_PASSWORD : NULL;
-    uint32_t auth = pw ? CYW43_AUTH_WPA2_AES_PSK : CYW43_AUTH_OPEN;
-    if (cyw43_arch_wifi_connect_async(WIFI_SSID, pw, auth) != 0) {
+    if (!join()) {
         start_ap("could not start connecting");
         return;
     }
@@ -95,10 +100,11 @@ void wifi_poll(void) {
             printf("[wifi] connected: open http://%s  or  http://%s.local\n", ip_str, HOSTNAME);
         } else if (st == CYW43_LINK_BADAUTH) {
             start_ap("wrong Wi-Fi password");
-        } else if (st == CYW43_LINK_NONET) {
-            start_ap("network not found");
-        } else if (st == CYW43_LINK_FAIL || now - t_start_us > (uint64_t)WIFI_CONNECT_TIMEOUT_MS * 1000u) {
-            start_ap("could not connect");
+        } else if (now - t_start_us > (uint64_t)WIFI_CONNECT_TIMEOUT_MS * 1000u) {
+            start_ap(st == CYW43_LINK_NONET ? "network not found" : "could not connect");
+        } else if ((st == CYW43_LINK_NONET || st == CYW43_LINK_FAIL) && now - t_join_us > 1000000u) {
+            /* One scan easily misses a network: look again until the time is up. */
+            if (!join()) start_ap("could not start connecting");
         }
     } else if (mode == NET_STA) {
         int st = cyw43_tcpip_link_status(&cyw43_state, CYW43_ITF_STA);
