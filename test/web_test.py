@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Runs every example of the web app in a real browser, against tools/mock_pico.mjs.
+"""Runs every example of the web app in a real browser: against tools/mock_pico.mjs, and without any
+Pico, from the file itself.
 
     pip install playwright && playwright install chromium
     python3 test/web_test.py
 
 Each one is assembled, stepped forward and back, run, and has to print what it should.
 """
+import concurrent.futures
 import os
 import re
 import subprocess
@@ -23,7 +25,7 @@ EXPECTED = {   # the console at the end (a pattern)
     "Recursion: factorial": r"10! = 3628800\n" + DONE,
     "Array: find the maximum": r"99\n" + DONE,
     "Timing with real cycle counts": r"mul loop cycles: \d+\nshift loop cycles: \d+\n" + DONE,
-    "Blink the onboard LED": r"LED on\n.*LED off",
+    "Blink the onboard LED": DONE,
     "GPIO: button and LED": None,          # waits for a button
     "Heap: sbrk": r"81\n" + DONE,
     "Bit tricks (Zbb/Zbs)": r"8\n12\n8\n-2147483648\n0x78563412\n" + DONE,
@@ -74,11 +76,76 @@ def editor_checks(page):
     return failed
 
 
-def main():
-    server = subprocess.Popen(["node", os.path.join(ROOT, "tools", "mock_pico.mjs"), str(PORT)], stdout=subprocess.DEVNULL)
+def simulator_checks(page):
+    """What only the page's own simulator has to get right: it shares the page's thread, and has a board to show."""
+    failed = []
+    text = lambda sel: page.evaluate(f"document.querySelector('{sel}').textContent")
+    click = lambda b: page.evaluate(f"document.querySelector('{b}').click()")
+
+    def run(source, breakpoints=()):
+        page.click("text=Editor")
+        page.fill("#code", source)
+        page.wait_for_timeout(80)
+        page.evaluate("document.querySelectorAll('.gl.bp').forEach(e => e.click())")
+        for line in breakpoints:
+            page.click(f'.gl[data-line="{line}"]')
+        click("#btnAssemble")
+        page.wait_for_function("document.querySelector('#status').textContent.startsWith('Ready')")
+        click("#btnClear")
+        click("#btnRun")
+
+    def wait(what, js):
+        try:
+            page.wait_for_function(js, timeout=6000)
+        except Exception:
+            failed.append(f"simulator: {what}. Status: {text('#status')!r}, console: {text('#console')[-200:]!r}, board: {text('#board')!r}")
+
+    status = lambda s: f"document.querySelector('#status').textContent === '{s}'"
+    run("j .")
+    page.wait_for_timeout(400)
+    click("#btnStop")
+    wait("Stop stops an endless loop", status("Paused (stopped)"))
+    run("main: li a0, 1\nli a1, 12345678\necall\nj main")
+    page.wait_for_timeout(1500)
+    t = time.time()
+    click("#btnStop")
+    wait("Stop works while it prints without end", status("Paused (stopped)"))
+    if time.time() - t > 1.5:
+        failed.append(f"simulator: the page took {time.time() - t:.1f} s to stop a program that prints")
+    run("li a0, 0x100\nli a1, 60000\necall")
+    wait("sleeping shows", status("Running (sleeping)"))
+    click("#btnStop")
+    wait("Stop ends a sleep", status("Paused (stopped)"))
+    run("li s0, 3\nmain: li a0, 11\nli a1, 'x'\necall\naddi s0, s0, -1\nbnez s0, main\nli a0, 10\necall", [5])
+    for n in range(1, 4):
+        wait(f"breakpoint after an ecall, time {n}", status("Paused (breakpoint)") + f" && document.querySelector('#console').textContent === '{'x' * n}'")
+        click("#btnRun")
+    wait("and on to the end", status("Exited (code 0)"))
+    page.evaluate("document.querySelectorAll('.gl.bp').forEach(e => e.click())")
+
+    page.click("text=Editor")
+    page.select_option("#examples", "GPIO: button and LED")
+    click("#btnAssemble")
+    page.wait_for_timeout(200)
+    click("#btnRun")
+    board = lambda s: f"document.querySelector('#board').textContent.includes('{s}')"
+    wait("the pull-up", board("GP14 in: high") + " && " + board("GP15 out: low"))
+    page.click('[data-pin="14"]')
+    wait("the button lights the LED", board("GP14 in: low") + " && " + board("GP15 out: high"))
+    page.click('[data-pin="14"]')
+    wait("and lets go", board("GP15 out: low"))
+    click("#btnStop")
+    run("li a0, 10\necall")
+    wait("no board for a program that doesn't use it", status("Exited (code 0)") + " && document.querySelector('#board').hidden")
+    print("ok    simulator" if not failed else "FAIL  simulator")
+    return failed
+
+
+def test(with_pico):
+    server = subprocess.Popen(["node", os.path.join(ROOT, "tools", "mock_pico.mjs"), str(PORT)], stdout=subprocess.DEVNULL) if with_pico else None
     failed = []
     try:
-        time.sleep(1)
+        time.sleep(1 if server else 0)
         with sync_playwright() as p:
             browser = p.chromium.launch(args=["--no-sandbox"])
             page = browser.new_page(viewport={"width": 1280, "height": 850})
@@ -86,8 +153,9 @@ def main():
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
             page.on("dialog", lambda d: d.accept())
-            page.goto(f"http://localhost:{PORT}")
-            page.wait_for_function("document.querySelector('#connText').textContent.includes('127.0.0.1')")
+            page.goto(f"http://localhost:{PORT}" if with_pico else f"file://{ROOT}/web/index.html")
+            shown = "127.0.0.1" if with_pico else "simulator"
+            page.wait_for_function(f"document.querySelector('#connText').textContent.includes('{shown}')")
             click = lambda b: page.evaluate(f"document.querySelector('{b}').click()")   # also when it's disabled
             text = lambda sel: page.evaluate(f"document.querySelector('{sel}').textContent")
             names = page.evaluate("[...document.querySelector('#examples').options].map(o => o.value).filter(Boolean)")
@@ -117,12 +185,21 @@ def main():
                 print("ok   " if not (failed and failed[-1].startswith(name)) else "FAIL ", name)
                 click("#btnStop")
             failed += editor_checks(page)
+            if not with_pico:
+                failed += simulator_checks(page)
             failed += errors
             browser.close()
-        if server.poll() is not None:
+        if server and server.poll() is not None:
             failed.append("the mock Pico crashed")
     finally:
-        server.kill()
+        if server:
+            server.kill()
+    return [("" if with_pico else "Without a Pico: ") + f for f in failed]
+
+
+def main():
+    with concurrent.futures.ProcessPoolExecutor(2) as pool:
+        failed = sum(pool.map(test, [True, False]), [])
     if failed:
         sys.exit("FAILED:\n  " + "\n  ".join(failed))
     print("All examples work")

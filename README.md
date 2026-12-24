@@ -20,6 +20,15 @@ Pico 2 W, from a Venus-style web page served by the Pico itself.
   (Zba/Zbb/Zbs/Zbkb) and atomics are supported. There are ecalls for
   `sleep_ms`, time, random numbers, the onboard LED and GPIO pins.
 
+## Try it without a Pico
+
+**[Open it in your browser](https://notthepotato.github.io/picorv-lab/)**, on a computer or a phone, or download
+[`web/index.html`](web/index.html) and open the file. There's nothing to install, and it works offline.
+
+It's the same page, with a simulator in place of the Pico: same instructions, ecalls, memory layout and error
+messages. The LED and the GPIO pins your program uses show up above it, and you can click an input pin to change it.
+Every instruction is checked against QEMU. Only the cycle counts are estimates; for real ones you need the real core.
+
 ## What you need
 
 - A Raspberry Pi **Pico 2 W** (an RP2350 with Wi-Fi).
@@ -126,7 +135,7 @@ else takes over, and the old tab offers a "Use it here" button.
 | Switching core 1 to RISC-V, running/stepping/breakpoints/ecalls, watchdog | `src/rv_core1.c` |
 | Instruction analysis for single-step and back-step | `src/rv_decode.c` |
 | The RISC-V M-mode supervisor on core 1 (traps, PMP, timer, counters) | `riscv/supervisor.S` |
-| The web app: editor, assembler, simulator UI, help | `web/index.html` (one self-contained file) |
+| The web app: editor, assembler, simulator, help | `web/index.html` (one self-contained file) |
 
 The steps, in order:
 
@@ -151,13 +160,14 @@ GitHub Actions runs all the tests below on every push, and builds the firmware (
 run's Artifacts).
 
 - **Work on the web page without flashing:** `node tools/mock_pico.mjs`, then open
-  http://localhost:8080. This is a stand-in Pico that runs your program in a
-  JavaScript RV32 emulator, using the same protocol. It needs Node 18+ and no
-  packages.
+  http://localhost:8080. This is a stand-in Pico that speaks the same protocol, with the
+  simulator that's in the page. It needs Node 18+ and no packages.
+- **The simulator against QEMU:** `node test/sim_vs_qemu.mjs`. Every instruction with extreme and random
+  operands has to give the same result. Needs `binutils-riscv64-linux-gnu` and `qemu-user-static`.
 - **Assembler against GNU as:** `node test/asm_vs_gnu.mjs`. Every instruction and pseudo-instruction with
   random operands, labels, data and expressions has to give the same machine code, bit for bit. Needs
   `binutils-riscv64-linux-gnu`.
-- **Every example in a browser,** against the mock Pico: `python3 test/web_test.py` (needs `playwright`).
+- **Every example in a browser,** against the mock Pico and without one: `python3 test/web_test.py` (needs `playwright`).
 - **Decoder unit test:**
   `cc -I src -o test_decode test/test_decode.c src/rv_decode.c && ./test_decode`
 - **Core 0 + core 1 end-to-end test.** This runs the real `rv_core1.c` against

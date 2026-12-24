@@ -117,6 +117,9 @@ td input.edit { width: 100%; font: inherit; padding: 0 2px; border: 1px solid va
 #console { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 6px 12px; font: 13px/1.45 var(--mono); white-space: pre-wrap; word-break: break-word; }
 #console .m-info { color: var(--muted); } #console .m-warn { color: var(--warn); } #console .m-error { color: var(--err); font-weight: 600; }
 #console .m-sys { color: var(--accent); }
+.board { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; padding: 6px 14px; border-bottom: 1px solid var(--border); background: var(--panel); font-size: 13px; }
+.board .lamp { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; border: 1px solid var(--muted); }
+.board .lamp.on { background: #4ade80; border-color: #22c55e; box-shadow: 0 0 7px #4ade80; }
 .badge { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--panel2); color: var(--muted); }
 .badge.warn { background: #fff4d6; color: #7a5300; }
 
@@ -142,7 +145,7 @@ dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16
 #toast.show { opacity: .95; }
 
 @media (max-width: 860px) {
-  .sim-grid { grid-template-columns: 1fr; grid-template-rows: minmax(160px, 1fr) minmax(220px, 1fr); }
+  .sim-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(160px, 1fr) minmax(220px, 1fr); }
   .pane { border-right: 0; border-bottom: 1px solid var(--border); }
   .console-pane { height: 26%; }
   .brand small { display: none; }
@@ -154,7 +157,7 @@ dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16
 </head>
 <body>
 <header>
-  <div class="brand">PicoRV Lab<small>RISC-V on the real Hazard3 core</small></div>
+  <div class="brand">PicoRV Lab<small id="tagline">RISC-V on the real Hazard3 core</small></div>
   <nav class="tabs">
     <button data-tab="editor" class="active">Editor</button>
     <button data-tab="sim">Simulator</button>
@@ -196,6 +199,7 @@ dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16
       <span class="badge warn" id="staleBadge" hidden>source changed - reassemble</span>
       <span class="stats" id="stats"></span>
     </div>
+    <div class="board" id="board" hidden></div>
     <div class="sim-grid">
       <div class="pane">
         <div class="pane-head"><span class="title">Program</span><span class="hint" id="progInfo"></span></div>
@@ -238,7 +242,7 @@ dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16
   <label>Back-step history (steps) <input type="number" id="setHist" min="100" max="200000" style="width:90px"></label>
   <label>Editor font size <input type="number" id="setFont" min="10" max="24" style="width:90px"></label>
   <label>Theme <select id="setTheme"><option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
-  <label>Pico address (only when opening this page from a file) <input type="text" id="setHost" placeholder="192.168.4.1" style="width:150px"></label>
+  <label>Pico address (when this page didn't come from the Pico) <input type="text" id="setHost" placeholder="192.168.4.1" style="width:150px"></label>
   <div class="hint" id="aboutLine"></div>
   <div class="row"><button id="btnResetCore">Restart core 1</button><span class="spacer"></span><button id="setClose" class="primary">Done</button></div>
 </dialog>
@@ -455,7 +459,7 @@ const RVASM = (() => {
   /* ---- expressions --------------------------------------------------------
    * Integer expressions with labels, + - * / % << >> & | ^ ~ ( ),
    * character literals, and %hi() %lo() %pcrel_hi() %pcrel_lo().
-   * env.sym(name) returns a number or undefined (unknown yet). */
+   * env.sym(name) returns a number or undefined (unknown yet); env.here is the value of "." */
   function tokenizeExpr(s, line, env) {
     const toks = [];
     let i = 0;
@@ -511,7 +515,7 @@ const RVASM = (() => {
       if (t.t === 'id') {
         if (t.v in REGS) throw new AsmError(`Register "${t.v}" where a number or label was expected`, line);
         usesSym = true;
-        const v = env.sym(t.v);
+        const v = t.v === '.' ? env.here : env.sym(t.v);   // . is the address of this line
         if (v === undefined) { unknown = true; env.ref && env.ref(t.v); return 0; }
         return v;
       }
@@ -761,7 +765,7 @@ const RVASM = (() => {
         const a = splitArgs(st.rest);
         try {
           if (a.length !== 2 || !/^[A-Za-z_.$][A-Za-z0-9_.$]*$/.test(a[0])) throw new AsmError(`Usage: ${st.name} NAME, value`, st.line);
-          const r = evalExpr(a[1], { sym: symGet, local: localRef, reloc: () => 0 }, st.line);
+          const r = evalExpr(a[1], { here: labelAddr, sym: symGet, local: localRef, reloc: () => 0 }, st.line);
           if (r.unknown) throw new AsmError(`${st.name} ${a[0]}: value uses something not defined yet`, st.line);
           if (a[0] in syms && syms[a[0]].kind !== 'equ') throw new AsmError(`"${a[0]}" is already a label`, st.line);
           syms[a[0]] = { v: r.v, line: st.line, kind: 'equ' };
@@ -819,6 +823,7 @@ const RVASM = (() => {
       const pc = sec.base + sec.pc;
       const startPc = sec.pc;
       const env = relocEnvFor(pc, true);
+      env.here = pc;
       const ev = (s, what) => {
         if (s === undefined || s === '') throw new AsmError(`Missing ${what || 'value'}`, st.line);
         const r = evalExpr(s, env, st.line);
@@ -851,6 +856,7 @@ const RVASM = (() => {
           const args = splitArgs(st.rest);
           const bytes = [];
           const num = (a, bits) => {
+            env.here = pc + bytes.length;
             const r = ev(a);
             const v = r.v;
             if (bits < 32 && (v < -(2 ** (bits - 1)) || v >= 2 ** bits))
@@ -873,6 +879,7 @@ const RVASM = (() => {
               break;
             case '.dword': case '.8byte': case '.quad':
               for (const a of args) {
+                env.here = pc + bytes.length;
                 const lit = /^\s*(-?)\s*(0[xX][0-9a-fA-F_]+|0[bB][01_]+|[0-9][0-9_]*)\s*$/.exec(a);
                 let v = lit ? BigInt(lit[2].replace(/_/g, '')) * (lit[1] ? -1n : 1n) : BigInt(Math.trunc(ev(a).v));
                 v = BigInt.asUintN(64, v);
@@ -1226,6 +1233,600 @@ const RVASM = (() => {
 </script>
 <script>
 /* ===========================================================================
+ * RVSIM: a stand-in for the Pico, for when there isn't one. It takes the same
+ * messages as the firmware (see src/app.c) and answers the same way, but runs
+ * the program in a small RV32 emulator. tools/mock_pico.mjs uses it too.
+ *
+ *   const sim = RVSIM.create({ text(json), binary(bytes) });
+ *   sim.handle(bytes);       // a message to "the Pico"
+ *   sim.setPin(14, false);   // something wired to GP14 pulls it low
+ *
+ * Results are exact. Cycle counts are an estimate.
+ * ========================================================================= */
+const RVSIM = (() => {
+'use strict';
+/* the same sandbox as in src/rv_core1.h */
+const BASE = 0x20010000, TEXT_SIZE = 0x4000, SIZE = 0x10000, RW = BASE + TEXT_SIZE, END = BASE + SIZE;
+const SP0 = END - 16, HEAP_LIMIT = END - 0x2000, MAX_TEXT = TEXT_SIZE - 4, MAX_DATA = 0x8000, MAX_BP = 64;
+const GPIO_MASK = 0x1C7FFFFF, CLK = 150000000;
+const ST = { NOPROG: 0, READY: 1, RUNNING: 2, PAUSED: 3, EXITED: 4, FAULT: 5 };
+const RS = { NONE: 0, LOADED: 1, STEP: 2, BREAKPOINT: 3, EBREAK: 4, STOPPED: 5, TIMELIMIT: 6, EXIT: 7, FAULT: 8, RANOFF: 9, CORE1_RESET: 10, EDITED: 11 };
+const CAUSE = ['Instruction address misaligned', 'Instruction access fault', 'Illegal instruction', '', 'Misaligned load',
+               'Load access fault', 'Misaligned store', 'Store access fault'];
+const SLICE_MS = 12, CON_MAX = 16384;
+const hex = (v) => '0x' + (v >>> 0).toString(16).padStart(8, '0');
+const u32 = (d, o) => (d[o] | (d[o + 1] << 8) | (d[o + 2] << 16) | (d[o + 3] << 24)) >>> 0;
+
+/* setTimeout has a 4 ms minimum in browsers, which would make it a lot slower */
+function makeDefer() {
+  if (typeof setImmediate === 'function') return (fn) => { setImmediate(fn); };
+  const ch = new MessageChannel(), queue = [];
+  ch.port1.onmessage = () => queue.shift()();
+  return (fn) => { queue.push(fn); ch.port2.postMessage(0); };
+}
+
+function create(out) {
+  const mem = new Uint8Array(SIZE), x = new Int32Array(32), defer = makeDefer();
+  let pc = BASE, trapAddr = 0, reservation = -1;       // trapAddr: set along with a trap's cause
+  let status = ST.NOPROG, reason = 0, seq = 1, exitCode = 0, cause = 0, faultAddr = 0, brk = RW, heapBase = RW, textLen = 0;
+  let ecalls = 0, cycles = 0, instret = 0, runCyc0 = 0, runIns0 = 0, runCycles = 0, runInstret = 0, wall = 0, runWall = 0;
+  let prog = 0, stepSeq = 0, stAddr = 0, stOld = new Uint8Array(0), limitMs = 10000, launches = 1;
+  let bps = new Set(), skipBp = false, stopReason = 0, runStart = 0, loadedAt = 0, sleeping = false, sleepTimer = null;
+  let turn = 0;                                        // a deferred slice of an older run does nothing
+  let sentSeq = -1, liveAt = 0, con = [], led = null, pins = new Map(), wired = new Map(), boardChanged = false;
+  const now = () => performance.now();
+
+  /* ---- what goes out ---- */
+  const json = (o) => out.text(JSON.stringify(o));
+  const msg = (lvl, text) => { flushConsole(); json({ t: 'msg', lvl, op: 0, text }); };
+  function print(s) { for (let i = 0; i < s.length; i++) con.push(s.charCodeAt(i) & 255); }
+  function flushConsole() {
+    if (!con.length) return;
+    const b = new Uint8Array(1 + con.length);
+    b[0] = 0x83; b.set(con, 1);
+    con = [];
+    out.binary(b);
+  }
+  function sendInfo() {
+    json({ t: 'info', fw: 'simulator', proto: 1, sandbox: BASE, text: BASE, textSize: TEXT_SIZE, rw: RW, rwSize: SIZE - TEXT_SIZE, end: END,
+           sp: SP0, heapLimit: HEAP_LIMIT, maxText: MAX_TEXT, maxData: MAX_DATA, gpioMask: GPIO_MASK, clk: CLK, mtimeHz: 1000000,
+           cal: [0, 0], core1: { ok: true, archsel: 2, launches, err: '' }, prog, limitMs, maxBp: MAX_BP,
+           net: { mode: 'sim', ip: '', ssid: '', host: '' } });
+  }
+  function sendState() {
+    const b = new Uint8Array(216 + stOld.length), d = new DataView(b.buffer), w = (o, v) => d.setUint32(o, v >>> 0, true);
+    const w64 = (o, v) => { w(o, v % 2 ** 32); w(o + 4, Math.floor(v / 2 ** 32)); };
+    b[0] = 0x82; b[1] = status; b[2] = reason; b[3] = (stOld.length ? 1 : 0) | (sleeping ? 4 : 0);
+    w(4, seq); w(8, pc);
+    for (let r = 1; r < 32; r++) w(12 + 4 * r, x[r]);
+    w(140, exitCode); w(144, cause); w(148, faultAddr); w(152, brk); w(156, ecalls);
+    w64(160, cycles); w64(168, instret); w64(176, runCycles); w64(184, runInstret);
+    w(192, wall); w(196, runWall); w(200, prog); w(204, stepSeq); w(208, stAddr);
+    b[212] = stOld.length; b.set(stOld, 216);
+    out.binary(b);
+  }
+  function flush() {
+    flushConsole();
+    if (boardChanged) {
+      boardChanged = false;
+      json({ t: 'board', led, pins: [...pins].sort((a, b) => a[0] - b[0]).map(([n, p]) => ({ n, out: p.out, level: level(n) })) });
+    }
+    const t = now(), live = status === ST.RUNNING && t - liveAt > 250;
+    if (seq === sentSeq && !live) return;
+    if (runStart) countRun();
+    sendState();
+    sentSeq = seq; liveAt = t;
+  }
+
+  /* ---- memory. A trap is thrown as its cause (a number) ---- */
+  const inText = (a, n) => a >= BASE && a + n <= RW;
+  const inRW = (a, n) => a >= RW && a + n <= END;
+  function trap(c, a) { trapAddr = a; throw c; }
+  function load(a, n) {
+    a >>>= 0;
+    if (a % n) trap(4, a);
+    if (a < BASE || a + n > END) trap(5, a);
+    const o = a - BASE;
+    return n === 4 ? mem[o] | (mem[o + 1] << 8) | (mem[o + 2] << 16) | (mem[o + 3] << 24) : n === 2 ? mem[o] | (mem[o + 1] << 8) : mem[o];
+  }
+  function save(a, n, v) {
+    a >>>= 0;
+    if (a % n) trap(6, a);
+    if (!inRW(a, n)) trap(7, a);
+    const o = a - BASE;
+    mem[o] = v;
+    if (n > 1) mem[o + 1] = v >> 8;
+    if (n > 2) { mem[o + 2] = v >> 16; mem[o + 3] = v >> 24; }
+  }
+
+  /* ---- arithmetic ---- */
+  const rol = (v, s) => (s &= 31, s ? (v << s) | (v >>> (32 - s)) : v);
+  const ctz = (v) => (v ? 31 - Math.clz32(v & -v) : 32);
+  const mulhu = (a, b) => Number((BigInt(a >>> 0) * BigInt(b >>> 0)) >> 32n) | 0;
+  function cpop(v) { let n = 0; for (; v; v &= v - 1) n++; return n; }
+  function perBit(v, to) { let r = 0; for (let k = 0; k < 32; k++) if ((v >>> k) & 1) r |= 1 << to(k); return r; }
+  const zipTo = (k) => (k < 16 ? 2 * k : 2 * (k - 16) + 1);
+  const unzipTo = (k) => (k & 1 ? (k >> 1) + 16 : k >> 1);
+  const rev8 = (v) => (v << 24) | ((v & 0xff00) << 8) | ((v >>> 8) & 0xff00) | (v >>> 24);
+  function orcb(v) { let r = 0; for (let k = 0; k < 32; k += 8) if ((v >>> k) & 255) r |= 255 << k; return r; }
+
+  function opImm(i, f3, f7, a) {
+    const imm = i >> 20, sh = (i >> 20) & 31;
+    switch (f3) {
+      case 0: return a + imm;
+      case 2: return a < imm ? 1 : 0;
+      case 3: return a >>> 0 < imm >>> 0 ? 1 : 0;
+      case 4: return a ^ imm;
+      case 6: return a | imm;
+      case 7: return a & imm;
+      case 1:
+        switch (f7) {
+          case 0x00: return a << sh;
+          case 0x14: return a | (1 << sh);
+          case 0x24: return a & ~(1 << sh);
+          case 0x34: return a ^ (1 << sh);
+          case 0x04: if (sh === 15) return perBit(a, zipTo); break;
+          case 0x30:
+            switch (sh) {
+              case 0: return Math.clz32(a);
+              case 1: return ctz(a);
+              case 2: return cpop(a);
+              case 4: return (a << 24) >> 24;
+              case 5: return (a << 16) >> 16;
+            }
+        }
+        break;
+      case 5:
+        switch (f7) {
+          case 0x00: return a >>> sh;
+          case 0x20: return a >> sh;
+          case 0x30: return rol(a, 32 - sh);
+          case 0x24: return (a >>> sh) & 1;
+          case 0x04: if (sh === 15) return perBit(a, unzipTo); break;
+          case 0x14: if (sh === 7) return orcb(a); break;
+          case 0x34:
+            if (sh === 24) return rev8(a);
+            if (sh === 7) return perBit(a, (k) => k ^ 7);
+        }
+    }
+    return trap(2, i);
+  }
+  function opReg(i, f3, f7, a, b) {
+    const ua = a >>> 0, ub = b >>> 0;
+    switch ((f7 << 3) | f3) {
+      case 0x000: return a + b;
+      case 0x100: return a - b;
+      case 0x001: return a << b;
+      case 0x002: return a < b ? 1 : 0;
+      case 0x003: return ua < ub ? 1 : 0;
+      case 0x004: return a ^ b;
+      case 0x005: return a >>> b;
+      case 0x105: return a >> b;
+      case 0x006: return a | b;
+      case 0x007: return a & b;
+      /* M */
+      case 0x008: return Math.imul(a, b);
+      case 0x009: return mulhu(a, b) - (a < 0 ? b : 0) - (b < 0 ? a : 0);
+      case 0x00a: return mulhu(a, b) - (a < 0 ? b : 0);
+      case 0x00b: return mulhu(a, b);
+      case 0x00c: return b ? (a / b) | 0 : -1;
+      case 0x00d: return b ? Math.floor(ua / ub) : -1;
+      case 0x00e: return b ? a % b : a;
+      case 0x00f: return b ? ua % ub : a;
+      /* Zba, Zbb, Zbs, Zbkb */
+      case 0x082: return (a << 1) + b;
+      case 0x084: return (a << 2) + b;
+      case 0x086: return (a << 3) + b;
+      case 0x107: return a & ~b;
+      case 0x106: return a | ~b;
+      case 0x104: return ~(a ^ b);
+      case 0x02c: return a < b ? a : b;
+      case 0x02d: return ua < ub ? a : b;
+      case 0x02e: return a > b ? a : b;
+      case 0x02f: return ua > ub ? a : b;
+      case 0x181: return rol(a, b);
+      case 0x185: return rol(a, 32 - (b & 31));
+      case 0x121: return a & ~(1 << b);
+      case 0x125: return (a >>> b) & 1;
+      case 0x1a1: return a ^ (1 << b);
+      case 0x0a1: return a | (1 << b);
+      case 0x024: return (b << 16) | (a & 0xffff);           /* pack; zext.h with rs2 = x0 */
+      case 0x027: return ((b & 255) << 8) | (a & 255);       /* packh */
+    }
+    return trap(2, i);
+  }
+  function amo(i, f5, addr, b) {
+    if (f5 === 2) { const v = load(addr, 4); reservation = addr; return v; }
+    if (addr & 3) trap(6, addr >>> 0);
+    if (f5 === 3) {
+      const ok = reservation === addr;
+      reservation = -1;
+      if (!ok) return 1;
+      save(addr, 4, b);
+      return 0;
+    }
+    if (!inRW(addr >>> 0, 4)) trap(7, addr >>> 0);
+    const old = load(addr, 4);
+    let v;
+    switch (f5) {
+      case 0x01: v = b; break;
+      case 0x00: v = old + b; break;
+      case 0x04: v = old ^ b; break;
+      case 0x0c: v = old & b; break;
+      case 0x08: v = old | b; break;
+      case 0x10: v = old < b ? old : b; break;
+      case 0x14: v = old > b ? old : b; break;
+      case 0x18: v = old >>> 0 < b >>> 0 ? old : b; break;
+      case 0x1c: v = old >>> 0 > b >>> 0 ? old : b; break;
+      default: trap(2, i);
+    }
+    save(addr, 4, v);
+    return old;
+  }
+  function csr(i, f3, r1) {
+    /* user mode may only read the counters */
+    if ((f3 & 3) === 1 || r1) trap(2, i);
+    switch (i >>> 20) {
+      case 0xc00: return cycles | 0;
+      case 0xc02: return instret | 0;
+      case 0xc80: return Math.floor(cycles / 2 ** 32) | 0;
+      case 0xc82: return Math.floor(instret / 2 ** 32) | 0;
+    }
+    return trap(2, i);
+  }
+
+  function fetch() {
+    if (!inText(pc, 2)) trap(1, pc);
+    const o = pc - BASE, lo = mem[o] | (mem[o + 1] << 8);
+    if ((lo & 3) !== 3) {
+      if (lo === 0x9002) trap(3, 2);                         /* c.ebreak */
+      trap(2, lo);
+    }
+    if (!inText(pc, 4)) trap(1, pc);
+    return lo | (mem[o + 2] << 16) | (mem[o + 3] << 24);
+  }
+
+  /* one instruction */
+  function execute() {
+    const i = fetch(), rd = (i >> 7) & 31, f3 = (i >> 12) & 7, r1 = (i >> 15) & 31, a = x[r1], b = x[(i >> 20) & 31];
+    let next = pc + 4, v = 0, writes = true, cyc = 1;
+    switch (i & 0x7f) {
+      case 0x37: v = i & 0xfffff000; break;
+      case 0x17: v = pc + (i & 0xfffff000); break;
+      case 0x6f:
+        v = next; cyc = 2;
+        next = pc + (((i >> 31) << 20) | (i & 0xff000) | ((i >> 9) & 0x800) | ((i >> 20) & 0x7fe));
+        break;
+      case 0x67:
+        if (f3) trap(2, i);
+        v = next; cyc = 2;
+        next = (a + (i >> 20)) & ~1;
+        break;
+      case 0x63: {
+        let taken;
+        switch (f3) {
+          case 0: taken = a === b; break;
+          case 1: taken = a !== b; break;
+          case 4: taken = a < b; break;
+          case 5: taken = a >= b; break;
+          case 6: taken = a >>> 0 < b >>> 0; break;
+          case 7: taken = a >>> 0 >= b >>> 0; break;
+          default: trap(2, i);
+        }
+        writes = false;
+        if (taken) {
+          cyc = 2;
+          next = pc + (((i >> 31) << 12) | ((i << 4) & 0x800) | ((i >> 20) & 0x7e0) | ((i >> 7) & 0x1e));
+        }
+        break;
+      }
+      case 0x03: {
+        const at = a + (i >> 20);
+        switch (f3) {
+          case 0: v = (load(at, 1) << 24) >> 24; break;
+          case 1: v = (load(at, 2) << 16) >> 16; break;
+          case 2: v = load(at, 4); break;
+          case 4: v = load(at, 1); break;
+          case 5: v = load(at, 2); break;
+          default: trap(2, i);
+        }
+        break;
+      }
+      case 0x23:
+        if (f3 > 2) trap(2, i);
+        save(a + (((i >> 25) << 5) | rd), 1 << f3, b);
+        writes = false;
+        break;
+      case 0x13: v = opImm(i, f3, i >>> 25, a); break;
+      case 0x33:
+        v = opReg(i, f3, i >>> 25, a, b);
+        if (i >>> 25 === 1 && f3 >= 4) cyc = 18;             /* a division */
+        break;
+      case 0x2f:
+        if (f3 !== 2) trap(2, i);
+        v = amo(i, i >>> 27, a, b);
+        cyc = 4;
+        break;
+      case 0x0f:
+        if (f3 > 1) trap(2, i);
+        writes = false;
+        break;
+      case 0x73:
+        if (i === 0x73) trap(8, pc);
+        if (i === 0x00100073) trap(3, 4);
+        if (!(f3 & 3)) trap(2, i);
+        v = csr(i, f3, r1);
+        break;
+      default: trap(2, i);
+    }
+    if (writes && rd) x[rd] = v;
+    pc = next >>> 0;
+    instret++;
+    cycles += cyc;
+  }
+
+  /* ---- running ---- */
+  function countRun() {
+    runCycles = cycles - runCyc0; runInstret = instret - runIns0;
+    runWall = Math.round((now() - runStart) * 1000);
+  }
+  function finish(st, why) {
+    clearTimeout(sleepTimer);
+    sleepTimer = null;
+    turn++;
+    sleeping = false;
+    stopReason = 0;
+    if (runStart) { countRun(); wall += runWall; runStart = 0; }
+    status = st; reason = why; seq++;
+  }
+  function fault(c, addr) { cause = c; faultAddr = addr; finish(ST.FAULT, RS.FAULT); }
+
+  /* What happens after a trap. True: the program goes on. */
+  function onTrap(c, stepping) {
+    if (c === 8) return onEcall(stepping);
+    if (c === 3) { pc += trapAddr; if (stepping) stepSeq++; finish(ST.PAUSED, RS.EBREAK); return false; }
+    if (c === 2 && pc === BASE + textLen) {
+      if (stepping) stepSeq++;
+      msg(0, 'Reached the end of the program (no exit ecall) - exit code 0.');
+      exitCode = 0;
+      finish(ST.EXITED, RS.RANOFF);
+      return false;
+    }
+    const at = `pc ${hex(pc)}`, a = hex(trapAddr);
+    if (c < 2) msg(2, `${CAUSE[c]}: ${at} is not in your code (jumped into data, the stack, or off into space?)`);
+    else if (c === 2) {
+      const why = !(trapAddr & 0xffff) ? ' - executing zeros. Did you jump past your code?'
+        : (trapAddr & 0x7f) === 0x73 ? ' - privileged instruction or CSR (user mode may only read cycle/instret).'
+        : (trapAddr & 3) !== 3 ? ' - the simulator has no compressed instructions.' : '';
+      msg(2, `Illegal instruction ${a} at ${at}${why}`);
+    } else if (c === 4 || c === 6) msg(2, `${CAUSE[c]}: address ${a} at ${at} (lw/sw need 4-byte alignment, lh/sh 2-byte)`);
+    else msg(2, `${CAUSE[c]}: ${a} is ${c === 7 && inText(trapAddr, 1) ? 'in the code segment, which is read-only' : "outside your program's memory"} (${at})`);
+    fault(c, c === 2 ? pc : trapAddr);
+    return false;
+  }
+
+  /* pins: what the program set up. wired: what the user has connected (setPin) */
+  const level = (n) => { const p = pins.get(n); return p.out ? p.level : wired.has(n) ? wired.get(n) : p.pull; };
+  function pin(n, asOutput) {
+    let p = pins.get(n);
+    if (!p) pins.set(n, p = { out: false, level: false, pull: false });
+    if (asOutput) p.out = true;
+    boardChanged = true;
+    return p;
+  }
+
+  function onEcall(stepping) {
+    const id = x[10] >>> 0, a1 = x[11] >>> 0, a2 = x[12] >>> 0;
+    const done = () => {
+      pc += 4; ecalls++; instret++; cycles++;
+      if (!stepping) return true;
+      stepSeq++;
+      finish(ST.PAUSED, RS.STEP);
+      return false;
+    };
+    const exit = (code) => { exitCode = code; ecalls++; instret++; cycles++; if (stepping) stepSeq++; finish(ST.EXITED, RS.EXIT); return false; };
+    const bad = (text) => { msg(2, `${text} (pc ${hex(pc)})`); fault(8, pc); return false; };
+    switch (id) {
+      case 1: print(String(a1 | 0)); return done();
+      case 4: {
+        if (a1 < BASE || a1 >= END) return bad(`print_string (ecall 4): address ${hex(a1)} is outside your program's memory`);
+        const end = (inText(a1, 1) ? RW : END) - BASE;
+        let o = a1 - BASE;
+        while (o < end && mem[o]) con.push(mem[o++]);
+        if (o >= end) msg(1, 'print_string: no terminating zero byte before the end of the segment');
+        return done();
+      }
+      case 9: {
+        const to = brk + (a1 | 0);
+        if (to < heapBase || to > HEAP_LIMIT) {
+          msg(1, `sbrk(${a1 | 0}) failed: the heap must stay within ${hex(heapBase)}-${hex(HEAP_LIMIT)}`);
+          x[10] = -1;
+        } else { x[10] = brk; brk = to; }
+        return done();
+      }
+      case 10: return exit(0);
+      case 11: con.push(a1 & 255); return done();
+      case 17: return exit(a1);
+      case 34: print(hex(a1)); return done();
+      case 35: print(a1.toString(2).padStart(32, '0')); return done();
+      case 36: print(String(a1)); return done();
+      case 0x100: {
+        const wake = () => { sleepTimer = null; sleeping = false; if (done()) goOn(); flush(); };
+        const left = !stepping && limitMs ? limitMs - (now() - runStart) : Infinity, ms = Math.min(a1, 60000);
+        sleeping = true; seq++;
+        sleepTimer = ms <= left ? setTimeout(wake, ms)
+          : setTimeout(() => { pc += 4; finish(ST.PAUSED, RS.TIMELIMIT); flush(); }, Math.max(0, left));
+        return false;
+      }
+      case 0x101: {
+        const t = Math.floor((now() - loadedAt) * 1000);
+        x[10] = t % 2 ** 32; x[11] = Math.floor(t / 2 ** 32);
+        return done();
+      }
+      case 0x102: x[10] = crypto.getRandomValues(new Int32Array(1))[0]; return done();
+      case 0x110: led = a1 !== 0; boardChanged = true; return done();
+      case 0x111: case 0x112: case 0x113: case 0x114: {
+        const name = ['gpio_mode', 'gpio_write', 'gpio_read', 'gpio_toggle'][id - 0x111];
+        if (a1 >= 30 || !((GPIO_MASK >>> a1) & 1)) return bad(`${name}: GP${a1} is not allowed (see USER_GPIO_MASK in config.h)`);
+        if (id === 0x111) {
+          if (a2 > 3) return bad(`gpio_mode: mode ${a2} for GP${a1} must be 0..3`);
+          const p = pin(a1);
+          p.out = a2 === 1; p.pull = a2 === 2;
+        } else if (id === 0x112) pin(a1, true).level = a2 !== 0;
+        else if (id === 0x114) { const p = pin(a1, true); p.level = !p.level; }
+        else {
+          if (!pins.has(a1)) pin(a1);
+          x[10] = level(a1) ? 1 : 0;
+        }
+        return done();
+      }
+    }
+    return bad(`Unknown ecall: a0 = ${id} (0x${id.toString(16)}). See the Help tab for the list.`);
+  }
+
+  function runSlice() {
+    const t0 = now();
+    /* like the firmware, wait for the console when there's a lot in it */
+    while (now() - t0 < SLICE_MS && con.length < CON_MAX) {
+      for (let k = 0; k < 2000 && con.length < CON_MAX; k++) {
+        if (!skipBp && bps.size && bps.has(pc)) { finish(ST.PAUSED, RS.BREAKPOINT); return; }
+        skipBp = false;
+        try { execute(); } catch (c) {
+          if (typeof c !== 'number') throw c;
+          if (!onTrap(c, false)) return;
+        }
+      }
+    }
+    if (limitMs && now() - runStart > limitMs) finish(ST.PAUSED, RS.TIMELIMIT);
+    else goOn();
+  }
+  function goOn() {                                          /* the next slice of a run */
+    const mine = turn;
+    defer(() => {
+      if (turn !== mine) return;
+      if (stopReason) finish(ST.PAUSED, stopReason);
+      else runSlice();
+      flush();
+    });
+  }
+  function step() {
+    stOld = new Uint8Array(0);
+    if (inText(pc, 4)) {                                     /* keep what it's about to overwrite */
+      const i = u32(mem, pc - BASE), a = x[(i >> 15) & 31], op = i & 0x7f, f3 = (i >> 12) & 7;
+      let n = 0, at = 0;
+      if (op === 0x23 && f3 <= 2) { n = 1 << f3; at = (a + (((i >> 25) << 5) | ((i >> 7) & 31))) >>> 0; }
+      else if (op === 0x2f && i >>> 27 !== 2) { n = 4; at = a >>> 0; }
+      if (n && inRW(at, n)) { stAddr = at; stOld = mem.slice(at - BASE, at - BASE + n); }
+    }
+    status = ST.RUNNING; reason = RS.NONE;
+    try { execute(); stepSeq++; finish(ST.PAUSED, RS.STEP); } catch (c) {
+      if (typeof c !== 'number') throw c;
+      stOld = new Uint8Array(0);
+      onTrap(c, true);
+    }
+  }
+  function loadProgram(d) {
+    const tl = u32(d, 12), dl = u32(d, 16), entry = u32(d, 8);
+    if (20 + tl + dl !== d.length) return 'LOAD: bad lengths';
+    if (!tl) return 'The program has no instructions.';
+    if (tl > MAX_TEXT) return 'Code is too big (max 16 KB).';
+    if (dl > MAX_DATA) return 'Data is too big (max 32 KB).';
+    if (entry >= tl || entry & 1) return 'Bad entry point.';
+    runStart = 0;
+    finish(ST.READY, RS.LOADED);
+    mem.fill(0); mem.set(d.subarray(20, 20 + tl)); mem.set(d.subarray(20 + tl), TEXT_SIZE);
+    x.fill(0); x[1] = BASE + tl; x[2] = SP0; x[3] = RW;
+    pc = BASE + entry; textLen = tl; heapBase = brk = (RW + dl + 7) & ~7; prog = u32(d, 4);
+    exitCode = cause = faultAddr = ecalls = cycles = instret = runCycles = runInstret = wall = runWall = 0;
+    stOld = new Uint8Array(0); reservation = -1; loadedAt = now();
+    led = null; pins.clear(); wired.clear(); boardChanged = true;
+    return '';
+  }
+  const cantRun = () => ({ [ST.NOPROG]: 'Assemble a program first.', [ST.RUNNING]: 'Already running.',
+    [ST.EXITED]: 'The program has exited. Press Reset to run it again.',
+    [ST.FAULT]: 'The program hit an error. Press Reset (or step back).' })[status] || '';
+
+  /* ---- a message from the page ---- */
+  function command(d) {
+    switch (d[0]) {
+      case 0x01: sendInfo(); boardChanged = true; sentSeq = -1; return '';
+      case 0x02: { const e = d.length < 20 ? 'LOAD: short message' : loadProgram(d); sendInfo(); return e; }
+      case 0x03: {
+        const e = cantRun();
+        if (e) return e;
+        status = ST.RUNNING; reason = RS.NONE; seq++;
+        runCyc0 = cycles; runIns0 = instret; runCycles = runInstret = runWall = 0; runStart = now();
+        skipBp = true;
+        goOn();
+        return '';
+      }
+      case 0x04: { const e = cantRun(); if (!e) step(); return e; }
+      case 0x05:
+        if (status !== ST.RUNNING) return '';
+        if (sleeping) { pc += 4; finish(ST.PAUSED, RS.STOPPED); } else stopReason = RS.STOPPED;
+        return '';
+      case 0x06: {
+        const n = d[2] | (d[3] << 8);
+        if (d.length !== 4 + 4 * n || n > MAX_BP) return 'SET_BP: bad message';
+        bps = new Set();
+        for (let k = 0; k < n; k++) bps.add(u32(d, 4 + 4 * k));
+        return '';
+      }
+      case 0x07: {
+        const addr = u32(d, 4), n = addr >= BASE && addr < END ? Math.min(u32(d, 8), 4096, END - addr) : 0;
+        const b = new Uint8Array(16 + n), v = new DataView(b.buffer);
+        b[0] = 0x84;
+        v.setUint32(4, u32(d, 12), true); v.setUint32(8, addr, true); v.setUint32(12, n, true);
+        if (n) b.set(mem.subarray(addr - BASE, addr - BASE + n), 16);
+        out.binary(b);
+        return '';
+      }
+      case 0x08:
+        if (status === ST.RUNNING) return 'Stop the program first.';
+        if (status === ST.NOPROG) return 'No program loaded.';
+        if (!inRW(u32(d, 4), d.length - 8)) return 'Only the data/heap/stack region can be edited.';
+        mem.set(d.subarray(8), u32(d, 4) - BASE);
+        return '';
+      case 0x09: {
+        if (d.length !== 140) return 'SET_STATE: bad length';
+        if (status === ST.RUNNING) return 'Stop the program first.';
+        if (status === ST.NOPROG) return 'No program loaded.';
+        for (let r = 1; r < 32; r++) x[r] = u32(d, 4 + 4 * r);
+        pc = u32(d, 132);
+        const to = u32(d, 136);
+        if (to >= heapBase && to <= HEAP_LIMIT) brk = to;
+        exitCode = cause = 0;
+        finish(ST.PAUSED, RS.EDITED);
+        return '';
+      }
+      case 0x0A: sentSeq = -1; return '';
+      case 0x0B: limitMs = u32(d, 4); sendInfo(); return '';
+      case 0x0C:
+        launches++;
+        msg(2, 'Core 1 reset requested - resetting it.');
+        if (status !== ST.NOPROG) finish(ST.FAULT, RS.CORE1_RESET);
+        sendInfo();
+        return '';
+      case 0x0D: out.binary(new Uint8Array([0x8D])); return '';
+    }
+    return 'unknown command';
+  }
+  return {
+    handle(d) {
+      const e = command(d);
+      if (e) json({ t: 'err', lvl: 2, op: d[0], text: e });
+      flush();
+    },
+    /* true or false: something outside drives the pin. null: nothing does */
+    setPin(n, v) { if (v === null) wired.delete(n); else wired.set(n, !!v); boardChanged = true; flush(); },
+  };
+}
+return { create };
+})();
+/*SIM-END*/
+</script>
+<script>
+/* ===========================================================================
  * PicoRV Lab web app: editor, simulator UI, protocol to the Pico.
  * ========================================================================= */
 (() => {
@@ -1325,6 +1926,22 @@ const utf8 = new TextDecoder('utf-8', { fatal: false });
 /* ======================================================================== */
 /* Connection                                                               */
 /* ======================================================================== */
+/* Without a Pico the program runs right here, in RVSIM. That's the case for a page opened from a file
+ * (unless Settings has a Pico's address) or from a website: the Pico itself has no https. ?sim asks for it. */
+const useSim = () => new URLSearchParams(location.search).has('sim') || location.protocol === 'https:' ||
+                     (location.protocol === 'file:' && !settings.host);
+let sim = null, simWs = null;
+/* looks like a WebSocket to the rest of the page */
+function simSocket() {
+  const ws = { onmessage: null, close() {}, send(buf) {
+    const d = new Uint8Array(buf instanceof ArrayBuffer ? buf : buf.slice().buffer);
+    queueMicrotask(() => safe(sim.handle)(d));     // never answers before send() has returned
+  } };
+  const answer = (data) => { if (net.ws === simWs) net.ws.onmessage({ data }); };
+  sim = sim || RVSIM.create({ text: answer, binary: (b) => answer(b.buffer) });
+  return simWs = ws;
+}
+
 const net = {
   ws: null, open: false, retryMs: 400, timer: null, lastRx: 0, stopped: false,
   url() {
@@ -1333,7 +1950,14 @@ const net = {
   },
   connect() {
     clearTimeout(this.timer);
-    if (location.protocol === 'file:' && !settings.host) { setConn('nohost'); return; }
+    if (useSim()) {
+      this.ws = simSocket();
+      this.ws.onmessage = (ev) => safe(onMessage)(ev.data);
+      this.open = true;
+      setConn('online');
+      sendHello();
+      return;
+    }
     let ws;
     try { ws = new WebSocket(this.url()); } catch (e) { this.schedule(); return; }
     ws.binaryType = 'arraybuffer';
@@ -1377,7 +2001,7 @@ const net = {
 setInterval(() => {
   if (!net.open) return;
   net.send(new Uint8Array([0x0D]));
-  if (Date.now() - net.lastRx > 12000) net.drop();
+  if (!useSim() && Date.now() - net.lastRx > 12000) net.drop();
 }, 4000);
 
 function setConn(state, reason) {
@@ -1388,7 +2012,7 @@ function setConn(state, reason) {
   if (state === 'online') {
     dot.classList.add('ok');
     const n = info().net || {};
-    txt.textContent = n.ip ? `${n.mode === 'hotspot' ? 'hotspot' : 'Wi-Fi'} ${n.ip}` : 'connected';
+    txt.textContent = useSim() ? 'simulator' : n.ip ? `${n.mode === 'hotspot' ? 'hotspot' : 'Wi-Fi'} ${n.ip}` : 'connected';
   } else if (state === 'connecting') { dot.classList.add('warn'); txt.textContent = 'connecting...'; }
   else if (state === 'offline') { dot.classList.add('err'); txt.textContent = 'reconnecting...'; }
   else if (state === 'taken') {
@@ -1397,10 +2021,6 @@ function setConn(state, reason) {
     b.innerHTML = `<span>${esc(reason || 'The app was opened somewhere else.')} Only one tab can control the Pico at a time.</span>`;
     const btn = document.createElement('button'); btn.textContent = 'Use it here'; btn.onclick = () => net.takeOver();
     b.appendChild(btn);
-  } else if (state === 'nohost') {
-    dot.classList.add('err'); txt.textContent = 'no Pico address';
-    b.hidden = false;
-    b.innerHTML = '<span>This page was opened from a file. Set the Pico\'s address in Settings, or open http://picorv.local instead.</span>';
   }
   updateCore1Banner();
   updateButtons();
@@ -1471,6 +2091,7 @@ function onMessage(data) {
     let m;
     try { m = JSON.parse(data); } catch (e) { return; }
     if (m.t === 'info') onInfo(m);
+    else if (m.t === 'board') renderBoard(m);
     else if (m.t === 'msg') logLine(['info', 'warn', 'error'][m.lvl] || 'info', m.text);
     else if (m.t === 'err') { logLine('error', m.text); toast(m.text); S.busyUntil = 0; S.pendingStep = null; updateButtons(); }
     return;
@@ -1489,7 +2110,7 @@ function onInfo(m) {
   const first = !S.info;
   S.info = m;
   setConn('online');
-  $('#aboutLine').textContent = `Firmware ${m.fw} - core 1 ${m.core1.ok ? 'running RISC-V' : 'offline'} - clk ${(m.clk / 1e6).toFixed(0)} MHz - ` +
+  $('#aboutLine').textContent = useSim() ? 'No Pico: programs run in a simulator on this page. Cycle counts are estimates.' : `Firmware ${m.fw} - core 1 ${m.core1.ok ? 'running RISC-V' : 'offline'} - clk ${(m.clk / 1e6).toFixed(0)} MHz - ` +
                                 `sandbox ${hex8(m.sandbox)}-${hex8(m.end - 1)}`;
   if (first || Math.round(settings.timeLimit * 1000) !== m.limitMs) sendLimit();
   // Our listing must use the Pico's real addresses.
@@ -1503,6 +2124,20 @@ function onInfo(m) {
   }
   renderHelpLayout();
   updateCore1Banner();
+}
+
+/* The simulated board: its LED, and the pins the program uses. Inputs can be clicked. */
+function renderBoard(m) {
+  const el = $('#board');
+  el.hidden = m.led === null && !m.pins.length;
+  if (el.hidden) return;
+  const lamp = (on) => `<span class="lamp${on ? ' on' : ''}"></span>`;
+  let html = m.led === null ? '' : `<span>${lamp(m.led)}LED</span>`;
+  for (const p of m.pins)
+    html += p.out ? `<span>${lamp(p.level)}GP${p.n} out: ${p.level ? 'high' : 'low'}</span>`
+                  : `<button data-pin="${p.n}" data-level="${p.level ? 1 : 0}" title="Click to change what's on this pin">GP${p.n} in: ${p.level ? 'high' : 'low'}</button>`;
+  /* replaced only when something changed: a click needs the same button from press to release */
+  if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
 }
 
 function parseState(dv) {
@@ -1668,10 +2303,10 @@ function renderStats() {
   const s = S.pico, el = $('#stats');
   if (!s || !S.P || s.prog !== S.P.id || (!s.cycles && !s.instret)) { el.textContent = ''; return; }
   const cpi = s.instret ? (s.cycles / s.instret).toFixed(2) : '-';
-  let html = `cycles <b>${fmtN(s.cycles)}</b> - instructions <b>${fmtN(s.instret)}</b> - CPI <b>${cpi}</b>`;
+  let html = `cycles${useSim() ? ' (estimated)' : ''} <b>${fmtN(s.cycles)}</b> - instructions <b>${fmtN(s.instret)}</b> - CPI <b>${cpi}</b>`;
   if (s.runCycles || s.runWall) html += ` | last run: <b>${fmtN(s.runCycles)}</b> cyc, <b>${fmtN(s.runInstret)}</b> instr, ${fmtTime(s.runWall)}`;
   el.innerHTML = html;
-  el.title = 'Measured with the real Hazard3 mcycle/minstret counters, counting only your code (user mode).';
+  el.title = useSim() ? 'The simulator counts instructions exactly, and estimates the cycles a real Hazard3 would need.' : 'Measured with the real Hazard3 mcycle/minstret counters, counting only your code (user mode).';
 }
 
 function updateButtons() {
@@ -2433,7 +3068,8 @@ function buildHelp() {
 <li>Click the dot at the left of a row (or a line number in the editor) to set a <b>breakpoint</b>. <code>ebreak</code> in your code also pauses.</li>
 <li>Click a register or a memory word while paused to edit it.</li>
 </ol>
-<div class="note">Your program really runs on the RP2350's Hazard3 RISC-V core 1, in user mode, at 150 MHz. The Arm core 0 runs Wi-Fi and
+<div class="note">${useSim() ? `<b>This page is running without a Pico:</b> a simulator runs your programs, with the same results. Cycle counts are estimates,
+and the LED and GPIO pins show up above the program; click an input pin to change it. What follows is about the real thing.<br><br>` : ''}Your program really runs on the RP2350's Hazard3 RISC-V core 1, in user mode, at 150 MHz. The Arm core 0 runs Wi-Fi and
 this page, and acts as the debugger. Cycle and instruction counts come from the hardware counters.</div>
 
 <h2 id="h-mem">Memory layout</h2>
@@ -2472,7 +3108,7 @@ ${insHtml}
 </table>
 <p>Comments start with <code>#</code> (or <code>//</code>). Numbers: <code>42</code>, <code>-7</code>, <code>0x2A</code>, <code>0b101010</code>, <code>'A'</code>.
 Expressions like <code>arr+8</code>, <code>(N*4)-1</code>, <code>%hi(label)</code> and <code>%lo(label)</code> work.
-GNU-style local labels (<code>1:</code> with <code>1b</code> / <code>1f</code>) are supported. Loads/stores accept <code>8(sp)</code> and <code>(sp)</code>.</p>
+<code>.</code> is the address of the line itself, so <code>j .</code> stays there forever. GNU-style local labels (<code>1:</code> with <code>1b</code> / <code>1f</code>) are supported. Loads/stores accept <code>8(sp)</code> and <code>(sp)</code>.</p>
 
 <h2 id="h-regs">Registers and calling convention</h2>
 <table><tr><th>Register</th><th>ABI name</th><th>Use</th></tr>${regs}</table>
@@ -2534,6 +3170,11 @@ function init() {
   buildRegs();
   buildHelp();
   $('#regFmt').value = settings.regFmt;
+  if (useSim()) $('#tagline').textContent = 'RISC-V simulator';
+  $('#board').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-pin]');
+    if (b && sim) sim.setPin(+b.dataset.pin, b.dataset.level === '0');
+  });
 
   const ex = $('#examples');
   for (const k of Object.keys(EXAMPLES)) { const o = document.createElement('option'); o.value = k; o.textContent = k; ex.appendChild(o); }

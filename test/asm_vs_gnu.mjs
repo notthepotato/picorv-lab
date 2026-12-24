@@ -137,6 +137,23 @@ compare('constants', `.equ SIZE, 24
  li a3, ~0
  slli a4, a4, SIZE / 8
 `);
+compare('the current address', `.data
+a: .word 1, .
+ .half 2, 3
+b: .word . - a, . + 4
+.equ LEN, . - a
+ .balign 8
+ .dword ., .
+.text
+ nop
+ j .
+ beqz a0, . + 8
+ bnez a1, . - 4
+ la a0, .
+ lw a1, . + 4
+ li a2, LEN
+ call . + 16
+`);
 compare('a name with a new value', `.set N, 1
 .text
  li a0, N

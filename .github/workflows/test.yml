@@ -18,9 +18,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: sudo apt-get update -q && sudo apt-get install -y -q binutils-riscv64-linux-gnu > /dev/null
+      - run: sudo apt-get update -q && sudo apt-get install -y -q binutils-riscv64-linux-gnu qemu-user-static > /dev/null
       - name: The assembler gives the same machine code as GNU as
         run: for seed in 1 2 3 4 5; do node test/asm_vs_gnu.mjs $seed || exit 1; done
+      - name: The simulator gives the same results as QEMU
+        run: for seed in 1 2 3 4 5; do node test/sim_vs_qemu.mjs $seed || exit 1; done
       - name: Instruction decoder
         run: cc -Wall -I src -o test_decode test/test_decode.c src/rv_decode.c && ./test_decode
       - name: Core 1 supervisor, on an emulated core
