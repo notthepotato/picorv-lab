@@ -76,6 +76,64 @@ def editor_checks(page):
     return failed
 
 
+WRONG = [   # exercise, a body with a mistake, what Check has to say about it
+    ("The larger of two", "bgeu a0, a1, 1f\nmv a0, a1\n1: ret", "max2(-4, 2): a0 should be 2, but it is -4"),
+    ("Sum of 1 to n", "li s1, 0\nmv t0, a0\nmul a0, a0, a0\nadd a0, a0, t0\nsrli a0, a0, 1\nret", "s1 changed"),
+    ("Sum of 1 to n", "1: j 1b", "it didn't finish"),
+    ("Sum of 1 to n", "li a0, 10\necall", "the program ended before the function returned"),
+    ("Sum of an array", "lw a0, 1(a0)\nret", "Misaligned load"),
+    ("Sort an array", "sw zero, 0(a0)\nret", "it should become [1, 2, 3], but it is [0, 1, 2]"),
+    ("Reverse an array", "sw a0, -4(a0)\nret", "it should become"),
+    ("To upper case", "li t0, 65\nsb t0, -1(a0)\nret", "it should become"),
+    ("Length of a string", "mv t0, a0\n1: lbu t1, 0(t0)\nsb zero, 0(t0)\naddi t0, t0, 1\nbnez t1, 1b\nsub a0, t0, a0\naddi a0, a0, -1\nret", "it changed memory it shouldn't"),
+    ("Factorial, calling itself", "beqz a0, 1f\naddi sp, sp, -16\nsw ra, 12(sp)\nsw a0, 8(sp)\naddi a0, a0, -1\ncall factorial\nlw t0, 8(sp)\nmul a0, a0, t0\nlw ra, 12(sp)\nret\n1: li a0, 1\nret", "sp isn't back"),
+    ("A function for every item", "addi sp, sp, -16\nsw ra, 12(sp)\nlw a0, 0(a0)\njalr a2\nlw ra, 12(sp)\naddi sp, sp, 16\nret", "it should become"),
+    ("Fibonacci", "nonsense", "It has errors"),
+]
+
+
+def exercise_checks(page):
+    """Every solution passes, and mistakes are found."""
+    failed = []
+    page.click("text=Editor")
+    titles = page.evaluate("[...document.querySelector('#exercises').options].map(o => o.textContent).slice(1)")
+    result = lambda: page.evaluate("document.querySelector('#exResults').textContent")
+
+    def check():
+        page.click("#btnCheck")
+        page.wait_for_function("!document.querySelector('#btnCheck').disabled", timeout=8000)
+        return result()
+
+    for title in titles:
+        page.select_option("#exercises", label=title)
+        if "All tests pass" in check():
+            failed.append(f"exercise {title}: passes with nothing written")
+        page.click("#btnSolution")
+        said = check()
+        if "All tests pass" not in said:
+            failed.append(f"exercise {title}: the solution fails: {said}")
+        page.click("#btnAssemble")   # and the main it comes with
+        page.wait_for_function("document.querySelector('#status').textContent.startsWith('Ready')")
+        page.evaluate("document.querySelector('#btnRun').click()")
+        try:
+            page.wait_for_function("document.querySelector('#status').textContent === 'Exited (code 0)'", timeout=3000)
+        except Exception:
+            failed.append(f"exercise {title}: its main doesn't work")
+        page.click("text=Editor")
+    if f"{len(titles)} of {len(titles)} done" not in page.evaluate("document.querySelector('#exercises').options[0].textContent"):
+        failed.append("exercises: they aren't counted as done")
+    for title, body, want in WRONG:
+        page.select_option("#exercises", label="\u2713 " + title)
+        page.click("#btnStartOver")
+        page.fill("#code", page.input_value("#code").replace("    # your code here\n    ret", body))
+        said = check()
+        if want not in said or "All tests pass" in said:
+            failed.append(f"exercise {title} with a mistake: {said!r}, expected {want!r}")
+    page.click("#btnExClose")
+    print("ok    exercises" if not failed else "FAIL  exercises")
+    return failed
+
+
 def simulator_checks(page):
     """What only the page's own simulator has to get right: it shares the page's thread, and has a board to show."""
     failed = []
@@ -213,6 +271,7 @@ def test(with_pico):
             failed += editor_checks(page)
             if not with_pico:
                 failed += simulator_checks(page)
+                failed += exercise_checks(page)
             failed += errors
             browser.close()
         if server and server.poll() is not None:

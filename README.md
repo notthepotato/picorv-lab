@@ -15,6 +15,9 @@ Pico 2 W, from a Venus-style web page served by the Pico itself.
   source listing. You can Run, Step, Prev (back-step), Reset and Stop. There
   are register and memory views (both editable), a console, Venus-compatible
   ecalls, and a built-in Help tab with the full instruction and ecall reference.
+- **Exercises.** 14 functions to write, from the larger of two numbers to sorting and calling a function pointer.
+  **Check** runs yours with different arguments, and also catches saved registers or `sp` that aren't restored and
+  writes past the end of an array.
 - **Real hardware extras.** Cycle and instruction counts come from the
   Hazard3's own counters. All the bit-manipulation extensions
   (Zba/Zbb/Zbs/Zbkb) and atomics are supported. There are ecalls for

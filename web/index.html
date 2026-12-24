@@ -120,6 +120,14 @@ td input.edit { width: 100%; font: inherit; padding: 0 2px; border: 1px solid va
 .board { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; padding: 6px 14px; border-bottom: 1px solid var(--border); background: var(--panel); font-size: 13px; }
 .board .lamp { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; border: 1px solid var(--muted); }
 .board .lamp.on { background: #4ade80; border-color: #22c55e; box-shadow: 0 0 7px #4ade80; }
+.exercise { padding: 8px 14px; border-bottom: 1px solid var(--border); background: var(--panel); font-size: 13px; max-height: 40vh; overflow: auto; }
+.exercise[hidden] { display: none; }
+.exercise code { font-family: var(--mono); }
+.ex-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+.ex-head b { margin-right: auto; font-size: 14px; }
+#exResults div { margin-top: 3px; overflow-wrap: anywhere; }
+#exResults .good { color: var(--ok); }
+#exResults .bad { color: var(--err); }
 .badge { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--panel2); color: var(--muted); }
 .badge.warn { background: #fff4d6; color: #7a5300; }
 
@@ -152,6 +160,7 @@ dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16
   .hide-narrow { display: none; }
   header { gap: 8px; padding: 6px 10px; }
   .toolbar { padding: 6px 10px; gap: 6px; }
+  .toolbar select { width: calc(50% - 3px); }
 }
 </style>
 </head>
@@ -172,12 +181,18 @@ dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16
   <section id="tab-editor" class="active">
     <div class="toolbar">
       <button id="btnAssemble" class="primary" title="Ctrl+Enter">Assemble &amp; Simulate</button>
-      <select id="examples"><option value="">Examples...</option></select>
+      <select id="examples" title="Programs to try"><option value="">Examples...</option></select>
+      <select id="exercises" title="Write a function, and have it checked"></select>
       <button id="btnOpen">Open .s</button>
       <button id="btnDownload">Download .s</button>
       <button id="btnShare" title="Copy a link that opens this program in a browser, without a Pico">Copy link</button>
       <input type="file" id="fileInput" accept=".s,.S,.asm,.txt" hidden>
       <span class="hint hide-narrow">Click a line number to set a breakpoint. <kbd>Ctrl</kbd>+<kbd>Enter</kbd> assembles.</span>
+    </div>
+    <div class="exercise" id="exercise" hidden>
+      <div class="ex-head"><b id="exTitle"></b><button id="btnCheck" class="primary">Check</button><button id="btnSolution">Show a solution</button><button id="btnStartOver">Start over</button><button id="btnExClose" title="Close the exercise">Close</button></div>
+      <div id="exTask"></div>
+      <div id="exResults"></div>
     </div>
     <div class="editor-wrap" id="editorWrap">
       <div class="gutter" id="gutter"><div class="gutter-inner" id="gutterInner"></div></div>
@@ -3068,6 +3083,8 @@ function buildHelp() {
 <b>Prev</b> undoes steps, <b>Reset</b> reloads the program, <b>Stop</b> halts a running program.</li>
 <li>Click the dot at the left of a row (or a line number in the editor) to set a <b>breakpoint</b>. <code>ebreak</code> in your code also pauses.</li>
 <li>Click a register or a memory word while paused to edit it.</li>
+<li><b>Exercises</b> give you a function to write. <b>Check</b> calls it with different arguments, and also notices what a normal test run doesn't:
+a saved register or <code>sp</code> that isn't restored, or writing past the end of an array. It always runs in the page, not on the Pico.</li>
 </ol>
 <div class="note">${useSim() ? `<b>This page is running without a Pico:</b> a simulator runs your programs, with the same results. Cycle counts are estimates,
 and the LED and GPIO pins show up above the program; click an input pin to change it. What follows is about the real thing.<br><br>` : ''}Your program really runs on the RP2350's Hazard3 RISC-V core 1, in user mode, at 150 MHz. The Arm core 0 runs Wi-Fi and
@@ -3166,6 +3183,213 @@ Before each step it saves the bytes that instruction will overwrite, which is wh
 /* ======================================================================== */
 /* Wiring                                                                   */
 /* ======================================================================== */
+/* ======================================================================== */
+/* Exercises                                                                */
+/* ======================================================================== */
+/* The checker calls the function like any other code would, in a simulator of its own (never on the Pico):
+ * arguments in a0.., garbage in the temporaries, and a known value in every saved register.
+ *   tests: [arguments, result, what an array or string argument looks like afterwards]
+ * An array of numbers becomes words, a string gets its zero byte, {list} is a linked list, {fn} a function
+ * from CHECK_FUNCTIONS. result null: a0 isn't looked at. Memory that isn't listed as changed must stay as it was. */
+const CHECK_FUNCTIONS = `
+__square: mul a0, a0, a0
+ j __mess
+__negate: neg a0, a0
+__mess:
+${['t0', 't1', 't2', 't3', 't4', 't5', 't6', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7'].map((r, i) => ` li ${r}, ${0x7e570000 + i}`).join('\n')}
+ ret`;
+const EXERCISES = [
+  { id: 'max2', title: 'The larger of two', sig: 'max2(a, b)', task: 'Return the larger of the two signed numbers in a0 and a1.',
+    tests: [[[3, 7], 7], [[7, 3], 7], [[5, 5], 5], [[-4, 2], 2], [[-9, -3], -3], [[2147483647, -2147483648], 2147483647]],
+    demo: 'li a0, 3\nli a1, 7', solution: 'bge a0, a1, 1f\nmv a0, a1\n1: ret' },
+  { id: 'sum_to', title: 'Sum of 1 to n', sig: 'sum_to(n)', task: 'Return 1 + 2 + ... + n. For n = 0 that is 0.',
+    tests: [[[1], 1], [[4], 10], [[0], 0], [[100], 5050], [[1000], 500500]],
+    demo: 'li a0, 100', solution: 'li t0, 0\n1: beqz a0, 2f\nadd t0, t0, a0\naddi a0, a0, -1\nj 1b\n2: mv a0, t0\nret' },
+  { id: 'sum_array', title: 'Sum of an array', sig: 'sum_array(array, count)', task: 'a0 is the address of an array of words, a1 how many there are. Return their sum. The array may be empty.',
+    tests: [[[[1, 2, 3], 3], 6], [[[42], 1], 42], [[[5, 6], 0], 0], [[[-1, -2, 10, -7], 4], 0], [[[9, 9, 9, 1000], 3], 27]],
+    data: 'nums: .word 3, 9, 2', demo: 'la a0, nums\nli a1, 3', solution: 'li t0, 0\n1: beqz a1, 2f\nlw t1, 0(a0)\nadd t0, t0, t1\naddi a0, a0, 4\naddi a1, a1, -1\nj 1b\n2: mv a0, t0\nret' },
+  { id: 'str_len', title: 'Length of a string', sig: 'str_len(string)', task: 'a0 is the address of a string that ends with a zero byte. Return how many bytes come before the zero.',
+    tests: [[['hello'], 5], [[''], 0], [['a'], 1], [['RISC-V on a Pico'], 16]],
+    data: 'text: .asciz "hello"', demo: 'la a0, text', solution: 'mv t0, a0\n1: lbu t1, 0(t0)\nbeqz t1, 2f\naddi t0, t0, 1\nj 1b\n2: sub a0, t0, a0\nret' },
+  { id: 'count_char', title: 'Count a character', sig: 'count_char(string, c)', task: 'Return how often the character in a1 appears in the string at a0.',
+    tests: [[['banana', 97], 3], [['banana', 98], 1], [['banana', 120], 0], [['', 97], 0], [['zz', 122], 2]],
+    data: 'text: .asciz "banana"', demo: "la a0, text\nli a1, 'a'", solution: 'li t0, 0\n1: lbu t1, 0(a0)\nbeqz t1, 3f\nbne t1, a1, 2f\naddi t0, t0, 1\n2: addi a0, a0, 1\nj 1b\n3: mv a0, t0\nret' },
+  { id: 'count_bits', title: 'Count the ones', sig: 'count_bits(n)', task: 'Return how many of the 32 bits in a0 are 1. (There is one instruction for this. Try it with a loop first.)',
+    tests: [[[0], 0], [[1], 1], [[255], 8], [[-1], 32], [[-2147483648], 1], [[0x12345678], 13]],
+    demo: 'li a0, 255', solution: 'li t0, 0\n1: beqz a0, 2f\naddi t1, a0, -1\nand a0, a0, t1\naddi t0, t0, 1\nj 1b\n2: mv a0, t0\nret' },
+  { id: 'to_upper', title: 'To upper case', sig: 'to_upper(string)', task: 'Change every letter a-z in the string at a0 to upper case, right where it is. Leave everything else alone. There is nothing to return.',
+    tests: [[['hello'], null, [0, 'HELLO']], [['PB2 & pico 2w!'], null, [0, 'PB2 & PICO 2W!']], [[''], null], [['`az{'], null, [0, '`AZ{']]],
+    data: 'text: .asciz "hello"', demo: 'la a0, text', print: 'la a1, text\nli a0, 4', solution: "li t2, 'a'\nli t3, 'z'\n1: lbu t0, 0(a0)\nbeqz t0, 3f\nblt t0, t2, 2f\nbgt t0, t3, 2f\naddi t0, t0, -32\nsb t0, 0(a0)\n2: addi a0, a0, 1\nj 1b\n3: ret" },
+  { id: 'reverse', title: 'Reverse an array', sig: 'reverse(array, count)', task: 'Turn the array of a1 words at a0 around, right where it is. There is nothing to return.',
+    tests: [[[[1, 2, 3, 4], 4], null, [0, [4, 3, 2, 1]]], [[[1, 2, 3], 3], null, [0, [3, 2, 1]]], [[[7], 1], null], [[[7, 8], 0], null]],
+    data: 'nums: .word 1, 2, 3', demo: 'la a0, nums\nli a1, 3', print: 'lw a1, nums\nli a0, 1', solution: 'slli a1, a1, 2\nadd a1, a0, a1\n1: addi a1, a1, -4\nbgeu a0, a1, 2f\nlw t0, 0(a0)\nlw t1, 0(a1)\nsw t1, 0(a0)\nsw t0, 0(a1)\naddi a0, a0, 4\nj 1b\n2: ret' },
+  { id: 'factorial', title: 'Factorial, calling itself', sig: 'factorial(n)', task: 'Return n * factorial(n - 1), and 1 for n = 0. Make it call itself: then ra, and n, have to be kept on the stack.',
+    tests: [[[0], 1], [[1], 1], [[5], 120], [[10], 3628800], [[12], 479001600]],
+    demo: 'li a0, 5', solution: 'addi sp, sp, -16\nsw ra, 12(sp)\nsw s0, 8(sp)\nmv s0, a0\nli a0, 1\nbeqz s0, 1f\naddi a0, s0, -1\ncall factorial\nmul a0, a0, s0\n1: lw ra, 12(sp)\nlw s0, 8(sp)\naddi sp, sp, 16\nret' },
+  { id: 'fib', title: 'Fibonacci', sig: 'fib(n)', task: 'Return the n-th Fibonacci number: fib(0) = 0, fib(1) = 1, and every other one is the sum of the two before it. n goes up to 40, so it has to be a loop.',
+    tests: [[[0], 0], [[1], 1], [[2], 1], [[10], 55], [[40], 102334155]],
+    demo: 'li a0, 10', solution: 'li t0, 0\nli t1, 1\n1: beqz a0, 2f\nadd t2, t0, t1\nmv t0, t1\nmv t1, t2\naddi a0, a0, -1\nj 1b\n2: mv a0, t0\nret' },
+  { id: 'list_sum', title: 'Sum of a linked list', sig: 'list_sum(first)', task: 'Every item of the list is two words: a value, and the address of the next item (0 for the last one). a0 is the address of the first item, or 0 for an empty list. Return the sum of the values.',
+    tests: [[[{ list: [1, 2, 3] }], 6], [[{ list: [-5] }], -5], [[{ list: [] }], 0], [[{ list: [10, 20, 30, 40, 50] }], 150]],
+    data: 'c: .word 30, 0\na: .word 10, b\nb: .word 20, c', demo: 'la a0, a', solution: 'li t0, 0\n1: beqz a0, 2f\nlw t1, 0(a0)\nadd t0, t0, t1\nlw a0, 4(a0)\nj 1b\n2: mv a0, t0\nret' },
+  { id: 'find_sorted', title: 'Binary search', sig: 'find_sorted(array, count, x)', task: 'The a1 words at a0 are in rising order. Return the index of the one that equals a2, or -1 if there is none.',
+    tests: [[[[1, 3, 5, 7, 9], 5, 7], 3], [[[1, 3, 5, 7, 9], 5, 1], 0], [[[1, 3, 5, 7, 9], 5, 9], 4], [[[1, 3, 5, 7, 9], 5, 4], -1], [[[2], 1, 3], -1], [[[2], 0, 2], -1], [[[-20, -3, 0, 8], 4, -20], 0]],
+    data: 'nums: .word 1, 3, 5, 7, 9', demo: 'la a0, nums\nli a1, 5\nli a2, 7', solution: 'li t0, 0\n1: bge t0, a1, 4f\nadd t1, t0, a1\nsrli t1, t1, 1\nslli t2, t1, 2\nadd t2, a0, t2\nlw t2, 0(t2)\nbeq t2, a2, 3f\nblt t2, a2, 2f\nmv a1, t1\nj 1b\n2: addi t0, t1, 1\nj 1b\n3: mv a0, t1\nret\n4: li a0, -1\nret' },
+  { id: 'sort', title: 'Sort an array', sig: 'sort(array, count)', task: 'Put the a1 words at a0 in rising order, right where they are. The numbers are signed. Any way of sorting will do.',
+    tests: [[[[3, 1, 2], 3], null, [0, [1, 2, 3]]], [[[5, -1, 5, 0, -300], 5], null, [0, [-300, -1, 0, 5, 5]]], [[[1, 2, 3], 3], null], [[[2, 1], 0], null], [[[9, 8, 7, 6, 5, 4, 3, 2, 1, 0], 10], null, [0, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]]]],
+    data: 'nums: .word 3, 1, 2', demo: 'la a0, nums\nli a1, 3', print: 'lw a1, nums\nli a0, 1', solution: '1: addi a1, a1, -1\nblez a1, 4f\nmv t0, a0\nmv t1, a1\n2: lw t2, 0(t0)\nlw t3, 4(t0)\nble t2, t3, 3f\nsw t3, 0(t0)\nsw t2, 4(t0)\n3: addi t0, t0, 4\naddi t1, t1, -1\nbnez t1, 2b\nj 1b\n4: ret' },
+  { id: 'map', title: 'A function for every item', sig: 'map(array, count, function)', task: 'a2 is the address of a function that takes a number in a0 and returns one in a0. Replace each of the a1 words at a0 with what the function makes of it. The function may change every temporary and argument register, so keep what you need in saved registers, and those on the stack.',
+    tests: [[[[1, 2, 3], 3, { fn: '__square' }], null, [0, [1, 4, 9]]], [[[4, -5], 2, { fn: '__negate' }], null, [0, [-4, 5]]], [[[6], 0, { fn: '__square' }], null]],
+    data: 'nums: .word 5, 6, 7', demo: 'la a0, nums\nli a1, 3\nla a2, twice', print: 'lw a1, nums\nli a0, 1', extra: 'twice:\n    slli a0, a0, 1\n    ret\n',
+    solution: 'addi sp, sp, -16\nsw ra, 12(sp)\nsw s0, 8(sp)\nsw s1, 4(sp)\nsw s2, 0(sp)\nmv s0, a0\nmv s1, a1\nmv s2, a2\n1: beqz s1, 2f\nlw a0, 0(s0)\njalr s2\nsw a0, 0(s0)\naddi s0, s0, 4\naddi s1, s1, -1\nj 1b\n2: lw ra, 12(sp)\nlw s0, 8(sp)\nlw s1, 4(sp)\nlw s2, 0(sp)\naddi sp, sp, 16\nret' },
+];
+const exName = (x) => x.sig.replace(/\(.*/, '');
+const indent = (code) => code.split('\n').map((l) => (/^\w+:/.test(l) ? l.replace(/^(\w+:)\s*/, (m, a) => a.padEnd(4)) : '    ' + l)).join('\n');
+function exerciseSource(x, body) {
+  const wrap = x.task.replace(/(.{1,76})(\s+|$)/g, '# $1\n').trimEnd();
+  return `# Exercise: ${x.title}\n${wrap}\n` + (x.data ? `.data\n${x.data}\n` : '') +
+    `\n.text\nmain:                   # a place to try it: Assemble & Simulate, then Run or Step\n${indent(x.demo)}\n    call ${exName(x)}\n` +
+    `${indent(x.print || 'mv a1, a0\nli a0, 1')}\n    ecall               # print the ${x.print ? (/a0, 4/.test(x.print) ? 'string' : 'first number') : 'result'}\n    li a0, 10\n    ecall\n\n` +
+    (x.extra ? x.extra + '\n' : '') + `${exName(x)}:                # ${x.sig}\n${body}\n`;
+}
+
+const checker = { sim: null, state: null, mem: null, said: '', wake: null };
+function checkerSim() {
+  if (!checker.sim) checker.sim = RVSIM.create({
+    text(t) { const m = JSON.parse(t); if ((m.t === 'msg' && m.lvl === 2) || m.t === 'err') checker.said = m.text; },
+    binary(b) {
+      if (b[0] === 0x82) { checker.state = parseState(new DataView(b.buffer)); if (checker.wake && checker.state.status !== ST.RUNNING) checker.wake(); }
+      else if (b[0] === 0x84) checker.mem = b.slice(16);
+    } });
+  return checker.sim;
+}
+const showArg = (v) => typeof v === 'string' ? JSON.stringify(v) : Array.isArray(v) ? `[${v.join(', ')}]` : v.list ? `list ${v.list.join(' > ') || '(empty)'}` : v.fn ? v.fn.slice(2) : String(v);
+const wordsOf = (a) => new Uint8Array(new Int32Array(a).buffer);
+
+/* Runs one test. Returns '' or what went wrong. */
+async function runTest(x, res, [args, want, after]) {
+  const sim = checkerSim(), sym = (n) => res.symbols[n].v, SIZE = 2048, arena = new Uint8Array(SIZE).fill(0xA5), base = sym('__arena');
+  let at = 64;                                       /* with something to notice on both sides of everything */
+  const place = (bytes) => { const a = at; arena.set(bytes, at); at = (at + bytes.length + 35) & ~3; return a; };
+  const places = [], regs = new Int32Array(32);
+  for (let r = 0; r < 32; r++) regs[r] = 0x7e570000 + r;      /* garbage, and what the saved registers must come back with */
+  args.forEach((v, i) => {
+    let bytes = null;
+    if (typeof v === 'string') bytes = new TextEncoder().encode(v + '\0');
+    else if (Array.isArray(v)) bytes = wordsOf(v);
+    if (bytes) { places[i] = place(bytes); regs[10 + i] = base + places[i]; }
+    else if (v.list) {
+      let next = 0;
+      for (const n of [...v.list].reverse()) next = base + place(wordsOf([n, next]));
+      regs[10 + i] = next;
+    } else regs[10 + i] = v.fn ? sym(v.fn) : v;
+  });
+  sim.handle(new Uint8Array([0x0B, 0, 0, 0, 0xE8, 3, 0, 0]));                         /* a second at most */
+  const load = new Uint8Array(20 + res.text.length + res.data.length), lv = new DataView(load.buffer);
+  load[0] = 0x02;
+  lv.setUint32(4, 1, true); lv.setUint32(12, res.text.length, true); lv.setUint32(16, res.data.length, true);
+  load.set(res.text, 20); load.set(res.data, 20 + res.text.length);
+  sim.handle(load);
+  sim.handle(new Uint8Array([0x0A]));
+  const sp = checker.state.regs[2], end = sym('__end');
+  regs[1] = end; regs[2] = sp; regs[3] = checker.state.regs[3];
+  const wm = new Uint8Array(8 + SIZE);
+  wm[0] = 0x08; new DataView(wm.buffer).setUint32(4, base, true); wm.set(arena, 8);
+  sim.handle(wm);
+  const [sb, sv] = mk(0x09, 140);
+  for (let r = 1; r < 32; r++) sv.setInt32(4 + 4 * r, regs[r], true);
+  sv.setUint32(132, sym(exName(x)), true); sv.setUint32(136, checker.state.brk, true);
+  sim.handle(new Uint8Array(sb));
+  checker.said = '';
+  await new Promise((done) => { checker.wake = done; sim.handle(new Uint8Array([0x03])); });
+  checker.wake = null;
+  const s = checker.state;
+  if (s.status === ST.FAULT) return checker.said;
+  if (s.reason === RS.TIMELIMIT) return "it didn't finish. Is there a loop without an end?";
+  if (s.status === ST.EXITED) return 'the program ended before the function returned (is a ret missing?)';
+  if (s.reason === RS.EBREAK && s.pc !== end + 4) return 'it stopped at an ebreak of yours. Take it out for the check';
+  if (want !== null && (s.regs[10] | 0) !== want) return `a0 should be ${want}, but it is ${s.regs[10] | 0}`;
+  sim.handle(new Uint8Array(new Uint32Array([0x07, base, SIZE, 1]).buffer));
+  const got = checker.mem;
+  if (after) {
+    const v = after[1], bytes = typeof v === 'string' ? new TextEncoder().encode(v + '\0') : wordsOf(v), p = places[after[0]];
+    const now = got.slice(p, p + bytes.length);
+    if (now.some((b, i) => b !== bytes[i])) {
+      const shown = typeof v === 'string' ? JSON.stringify(new TextDecoder().decode(now).replace(/\0.*$/s, '')) : showArg([...new Int32Array(now.buffer)]);
+      return `it should become ${showArg(v)}, but it is ${shown}`;
+    }
+    arena.set(bytes, p);
+  }
+  const bad = got.findIndex((b, i) => b !== arena[i]);
+  if (bad >= 0) return `the result is right, but it changed memory it shouldn't (at ${hex8(base + bad)})`;
+  if (s.regs[2] !== sp) return `the result is right, but sp isn't back where it was (off by ${(s.regs[2] - sp) | 0})`;
+  const lost = [3, 4, 8, 9, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27].filter((r) => (s.regs[r] | 0) !== regs[r]).map((r) => ABI[r]);
+  if (lost.length) return `the result is right, but ${lost.join(', ')} changed. A function has to give saved registers back as they were`;
+  return '';
+}
+
+/* Checks a program. Returns {errors} from the assembler, or {results: [{call, wrong}]}. */
+async function checkExercise(x, src) {
+  const inf = DEFAULT_INFO;
+  const harness = `\n.text\n__end: ebreak\n${CHECK_FUNCTIONS}\n.data\n.balign 8\n__arena: .space 2048\n`;
+  const lines = src.split('\n').length, res = assembleSource(src + harness, inf);
+  if (!res.ok) {
+    const mine = res.errors.filter((e) => e.line <= lines);
+    return { errors: mine.length ? mine : [{ line: lines, msg: res.errors[0].msg }] };
+  }
+  if (!(exName(x) in res.symbols)) return { errors: [{ line: 1, msg: `There is no function ${exName(x)}: it needs a line "${exName(x)}:"` }] };
+  const results = [];
+  for (const t of x.tests) {
+    const wrong = await runTest(x, res, t);
+    results.push({ call: `${exName(x)}(${t[0].map(showArg).join(', ')})`, wrong });
+    if (checker.state.reason === RS.TIMELIMIT) break;       /* the others would take a second each, too */
+  }
+  return { results };
+}
+
+const doneExercises = () => store.get('exDone', []);
+let exercise = null, checking = false;
+function fillExerciseMenu() {
+  const done = doneExercises();
+  $('#exercises').innerHTML = `<option value="">Exercises${done.length ? ` (${done.length} of ${EXERCISES.length} done)` : ''}...</option>` +
+    EXERCISES.map((x) => `<option value="${x.id}">${done.includes(x.id) ? '\u2713 ' : ''}${esc(x.title)}</option>`).join('');
+}
+function showExercise(x) {
+  exercise = x || null;
+  store.set('exercise', x ? x.id : null);
+  $('#exercise').hidden = !x;
+  $('#exResults').innerHTML = '';
+  if (x) { $('#exTitle').textContent = x.title; $('#exTask').innerHTML = `<code>${esc(x.sig)}</code> ${esc(x.task)}`; }
+}
+/* Your attempt at each exercise is kept, so going back to one brings it back. */
+function keepAttempt() { if (exercise) store.set('ex.' + exercise.id, editor.value()); }
+function openExercise(x) {
+  const cur = editor.value();
+  if (!exercise && cur.trim() && !Object.values(EXAMPLES).includes(cur) && !confirm('Replace the code in the editor with this exercise?')) return;
+  keepAttempt();
+  editor.set(store.get('ex.' + x.id, null) || exerciseSource(x, '    # your code here\n    ret'));
+  S.bpLines.clear(); store.set('bps', []);
+  showErrors({ errors: [] });
+  showExercise(x);
+}
+async function doCheck() {
+  if (!exercise || checking) return;
+  const x = exercise, out = $('#exResults');
+  checking = true;
+  $('#btnCheck').disabled = true;
+  try {
+    keepAttempt();
+    const r = await checkExercise(x, editor.value());
+    if (exercise !== x) return;
+    showErrors({ errors: r.errors || [] });
+    if (r.errors) { out.innerHTML = '<div class="bad">It has errors: see below the editor.</div>'; return; }
+    const wrong = r.results.filter((t) => t.wrong).length;
+    out.innerHTML = r.results.map((t) => `<div class="${t.wrong ? 'bad' : 'good'}">${t.wrong ? '\u2717' : '\u2713'} <code>${esc(t.call)}</code>${t.wrong ? ': ' + esc(t.wrong) : ''}</div>`).join('') +
+      `<div><b>${wrong ? `${r.results.length - wrong} of ${x.tests.length} tests pass.` : 'All tests pass. Well done!'}</b></div>`;
+    if (!wrong && !doneExercises().includes(x.id)) { store.set('exDone', [...doneExercises(), x.id]); fillExerciseMenu(); }
+  } finally { checking = false; $('#btnCheck').disabled = false; }
+}
+
 /* ---- links with a program in them: #code=(deflated, base64url) --------- */
 const SHARE_URL = 'https://notthepotato.github.io/picorv-lab/';
 const MAX_SHARED = 512 * 1024;
@@ -3200,6 +3424,7 @@ async function openSharedProgram() {
   const cur = editor.value();
   if (src === cur) return;
   if (cur.trim() && !Object.values(EXAMPLES).includes(cur) && !confirm('Replace the code in the editor with the program from the link?')) return;
+  keepAttempt(); showExercise(null);
   editor.set(src);
   S.bpLines.clear(); store.set('bps', []);
   showErrors({ errors: [] });
@@ -3238,6 +3463,7 @@ function init() {
     if (!k) return;
     const cur = editor.value();
     if (cur.trim() && cur !== store.get('lastExample', '') && !confirm('Replace the code in the editor with this example?')) return;
+    keepAttempt(); showExercise(null);
     editor.set(EXAMPLES[k]);
     store.set('lastExample', EXAMPLES[k]);
     S.bpLines.clear(); store.set('bps', []);
@@ -3245,6 +3471,21 @@ function init() {
   });
 
   editor.set(store.get('src', null) ?? EXAMPLES['Hello world']);
+  fillExerciseMenu();
+  showExercise(EXERCISES.find((x) => x.id === store.get('exercise', null)));
+  $('#exercises').addEventListener('change', (e) => {
+    const x = EXERCISES.find((y) => y.id === e.target.value);
+    e.target.value = '';
+    if (x) openExercise(x);
+  });
+  $('#btnCheck').addEventListener('click', doCheck);
+  $('#btnExClose').addEventListener('click', () => { keepAttempt(); showExercise(null); });
+  $('#btnStartOver').addEventListener('click', () => {
+    if (exercise && confirm('Throw away what you wrote and start over?')) { editor.set(exerciseSource(exercise, '    # your code here\n    ret')); $('#exResults').innerHTML = ''; }
+  });
+  $('#btnSolution').addEventListener('click', () => {
+    if (exercise && confirm('Replace your code with a solution?')) { editor.set(exerciseSource(exercise, indent(exercise.solution))); $('#exResults').innerHTML = ''; }
+  });
 
   // Re-attach to the program from the last visit: if the Pico still has it loaded
   // (even running), nothing is reloaded.
@@ -3278,7 +3519,7 @@ function init() {
     const f = e.target.files[0];
     if (!f) return;
     if (f.size > 512 * 1024) { toast('That file is too big for an assembly program'); return; }
-    f.text().then((t) => { editor.set(t); S.bpLines.clear(); store.set('bps', []); showErrors({ errors: [] }); });
+    f.text().then((t) => { keepAttempt(); showExercise(null); editor.set(t); S.bpLines.clear(); store.set('bps', []); showErrors({ errors: [] }); });
     e.target.value = '';
   });
 
