@@ -3603,6 +3603,15 @@ window.addEventListener('error', (e) => { try { logLine('error', 'UI error: ' + 
 init();
 })();
 
+/* The copy on the web can be put on the home screen and works without internet. The Pico serves only
+ * this one file, over plain http, where none of this exists. */
+if (location.protocol === 'https:' && 'serviceWorker' in navigator) {
+  for (const [rel, href] of [['manifest', 'app.webmanifest'], ['apple-touch-icon', 'icon-180.png']]) {
+    const l = document.createElement('link'); l.rel = rel; l.href = href; document.head.append(l);
+  }
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+
 </script>
 </body>
 </html>

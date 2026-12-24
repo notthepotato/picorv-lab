@@ -28,6 +28,8 @@ Pico 2 W, from a Venus-style web page served by the Pico itself.
 **[Open it in your browser](https://notthepotato.github.io/picorv-lab/)**, on a computer or a phone, or download
 [`web/index.html`](web/index.html) and open the file. There's nothing to install, and it works offline.
 
+On a phone, **Share → Add to Home Screen** makes it an app. After the first visit it also works with no internet.
+
 It's the same page, with a simulator in place of the Pico: same instructions, ecalls, memory layout and error
 messages. **Copy link** makes a link with your program in it, to send to someone or to your other device. The LED and the GPIO pins your program uses show up above it, and you can click an input pin to change it.
 Every instruction is checked against QEMU. Only the cycle counts are estimates; for real ones you need the real core.
