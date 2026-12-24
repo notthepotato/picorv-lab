@@ -31,6 +31,49 @@ EXPECTED = {   # the console at the end (a pattern)
 }
 
 
+def editor_checks(page):
+    """Breakpoints follow their line, and misaligned data gets a warning."""
+    failed = []
+    page.click("text=Editor")
+    code = page.locator("#code")
+    code.fill("li t0, 1\nli t1, 2\nli t2, 3\nli a0, 10\necall")
+    bps = lambda: page.evaluate("[...document.querySelectorAll('.gl.bp')].map(e => +e.dataset.line)")
+    settle = lambda: page.wait_for_timeout(80)
+
+    def check(what, want):
+        settle()
+        if bps() != want:
+            failed.append(f"breakpoints after {what}: {bps()}, not {want}")
+
+    settle()
+    page.click('.gl[data-line="2"]')
+    page.click('.gl[data-line="4"]')
+    check("two clicks", [2, 4])
+    code.press("Control+Home")
+    code.press("Enter")
+    check("a new first line", [3, 5])
+    code.press("Control+Home")
+    code.press("Delete")
+    check("deleting it", [2, 4])
+    for key in ["ArrowDown", "End", "Enter"]:   # after line 2
+        code.press(key)
+    check("a new line below the first breakpoint", [2, 5])
+    code.press("Control+Home")
+    for key in ["ArrowDown", "Shift+ArrowDown", "Delete"]:   # line 2 itself, whole
+        code.press(key)
+    settle()
+    if 4 not in bps():
+        failed.append(f"breakpoints after deleting a line: {bps()}")
+    page.evaluate("document.querySelector('.gl.bp').click()")
+    code.fill('.data\nmsg: .asciz "hello"\nn: .word 5\n.text\nlw t0, n\nli a0, 10\necall')
+    page.click("#btnAssemble")
+    settle()
+    if "Line 3: .word is at" not in page.evaluate("document.querySelector('#console').textContent"):
+        failed.append("no warning for a misaligned .word")
+    print("ok    editor" if not failed else "FAIL  editor")
+    return failed
+
+
 def main():
     server = subprocess.Popen(["node", os.path.join(ROOT, "tools", "mock_pico.mjs"), str(PORT)], stdout=subprocess.DEVNULL)
     failed = []
@@ -73,6 +116,7 @@ def main():
                     failed.append(f"{name}: the console says {got!r}")
                 print("ok   " if not (failed and failed[-1].startswith(name)) else "FAIL ", name)
                 click("#btnStop")
+            failed += editor_checks(page)
             failed += errors
             browser.close()
         if server.poll() is not None:

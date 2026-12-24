@@ -75,8 +75,9 @@ static void send_json_msg(const char *type, int level, const char *text, int op)
 static void send_info(void) {
     const rv_info_t *i = rvc_info();
     const rv_state_t *s = rvc_state();
-    char err[160], buf[1024];
+    char err[160], ssid[80], buf[1024];
     json_esc(err, sizeof err, i->err);
+    json_esc(ssid, sizeof ssid, wifi_ssid());
     const char *net = wifi_mode() == NET_AP ? "hotspot" : wifi_mode() == NET_STA ? "wifi" : "connecting";
     int n = snprintf(buf, sizeof buf,
         "{\"t\":\"info\",\"fw\":\"" FW_VERSION "\",\"proto\":%d,"
@@ -96,7 +97,7 @@ static void send_info(void) {
         i->core1_ok ? "true" : "false", (unsigned long)i->archsel_status,
         (unsigned long)i->launches, err,
         (unsigned long)s->prog_id, (unsigned long)i->time_limit_ms, MAX_BREAKPOINTS,
-        net, wifi_ip(), wifi_ssid());
+        net, wifi_ip(), ssid);
     if (n > 0 && n < (int)sizeof buf) ws_send(WS_OP_TEXT, buf, (size_t)n);
 }
 

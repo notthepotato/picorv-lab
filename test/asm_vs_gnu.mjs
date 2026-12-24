@@ -137,6 +137,15 @@ compare('constants', `.equ SIZE, 24
  li a3, ~0
  slli a4, a4, SIZE / 8
 `);
+compare('a name with a new value', `.set N, 1
+.text
+ li a0, N
+ .set N, 0x12345
+ li a1, N
+ addi a2, a2, N - 0x12340
+ .set N, N + 1
+ li a3, N
+`);
 compare('numeric labels', `.text
 1: addi a0, a0, -1
  bnez a0, 1b

@@ -552,6 +552,16 @@ static void start_run_segment(void) {
     c1_resume(true, slice_run_ticks);
 }
 
+/* Carry on with a Run that core 0 interrupted (an ecall, or stepping off a breakpoint). The trap took
+ * the breakpoints out, so they go back in - and the next instruction may have one itself. */
+static void continue_run(void) {
+    if (stop_requested) { finish(RV_ST_PAUSED, stop_reason); return; }
+    uint32_t pc = CTXW(CTX_PC);
+    for (unsigned i = 0; i < n_bps; i++)
+        if (bps[i] == pc) { finish(RV_ST_PAUSED, RV_RS_BREAKPOINT); return; }
+    start_run_segment();
+}
+
 static void begin_step(op_t which) {
     op = which;
     uint32_t pc = CTXW(CTX_PC), x[32], insn;
@@ -581,8 +591,7 @@ static void begin_step(op_t which) {
 /* A step finished normally. */
 static void step_done(bool escaped) {
     if (op == OP_STEP_THEN_RUN) {           /* we only stepped off a breakpoint */
-        if (stop_requested) { finish(RV_ST_PAUSED, stop_reason); return; }
-        start_run_segment();
+        continue_run();
         return;
     }
     S.step_seq++;
@@ -671,9 +680,9 @@ static void after_ecall(void) {
     S.ecalls++;
     S.sleeping = false;
     def = DEF_NONE;
+    c1 = C1_IDLE;               /* it has its answer (a parked ecall left it at C1_WAIT) */
     if (op == OP_RUN) {
-        if (stop_requested) { finish(RV_ST_PAUSED, stop_reason); return; }
-        c1_resume(true, slice_run_ticks);
+        continue_run();
     } else {
         step_store_valid = false;   /* ecalls don't write user memory */
         step_done(false);

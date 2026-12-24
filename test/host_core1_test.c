@@ -594,6 +594,36 @@ int main(void) {
     CHECK(S->reason == RV_RS_BREAKPOINT, "reason %d", S->reason);
     rvc_set_breakpoints(NULL, 0);
 
+    printf("[breakpoints around ecalls, and on lines next to each other]\n");
+    {
+        /* +12, +24 and +36 are ecalls */
+        const uint32_t all[] = {TB + 12, TB + 16, TB + 20, TB + 28};
+        CHECK(LOAD(HELLO), "load");
+        rvc_set_breakpoints(all, 4);
+        for (unsigned k = 0; k < 4; k++) {
+            CHECK(run() && wait_status(1, 300), "run to breakpoint %u", k);
+            CHECK(S->reason == RV_RS_BREAKPOINT && S->pc == all[k], "breakpoint %u: reason %d pc +%u (want +%u)",
+                  k, S->reason, S->pc - TB, all[k] - TB);
+        }
+        CHECK(run() && wait_status(1, 300) && S->status == RV_ST_EXITED, "then to the end");
+        settle(5);
+        CHECK(strcmp(con, "hi\n-42") == 0, "every ecall ran once: \"%s\"", con);
+        /* only one, after two ecalls */
+        CHECK(LOAD(HELLO), "load");
+        rvc_set_breakpoints(&all[3], 1);
+        CHECK(run() && wait_status(1, 300), "run");
+        CHECK(S->reason == RV_RS_BREAKPOINT && S->pc == all[3], "after ecalls: reason %d pc +%u", S->reason, S->pc - TB);
+        /* set while the program sleeps in an ecall */
+        CHECK(LOAD(SLEEP), "load");
+        rvc_set_breakpoints(NULL, 0);
+        CHECK(run(), "run");
+        settle(20);
+        uint32_t after = TB + 12;
+        rvc_set_breakpoints(&after, 1);
+        CHECK(wait_status(1, 500) && S->reason == RV_RS_BREAKPOINT && S->pc == after, "set during sleep: reason %d", S->reason);
+        rvc_set_breakpoints(NULL, 0);
+    }
+
     printf("[step] successors, stores recorded for back-step\n");
     CHECK(LOAD(STEP), "load");
     const uint32_t want_pc[] = {4, 8, 12, 16, 20, 28, 32, 44, 48, 36, 40};
