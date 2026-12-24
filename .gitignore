@@ -1,0 +1,5 @@
+build/
+core1test
+test_decode
+__pycache__/
+src/wifi_secrets.h

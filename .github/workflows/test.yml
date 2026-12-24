@@ -1,0 +1,52 @@
+name: Test
+
+# Every push: the assembler against GNU as, the firmware's own code on a PC, every example in a browser,
+# and a build for the Pico 2 W. The .uf2 is under the run's "Artifacts".
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update -q && sudo apt-get install -y -q binutils-riscv64-linux-gnu > /dev/null
+      - name: The assembler gives the same machine code as GNU as
+        run: for seed in 1 2 3 4 5; do node test/asm_vs_gnu.mjs $seed || exit 1; done
+      - name: Instruction decoder
+        run: cc -Wall -I src -o test_decode test/test_decode.c src/rv_decode.c && ./test_decode
+      - name: Core 1 supervisor, on an emulated core
+        run: |
+          cc -Wall -O1 -DPICORV_HOST_TEST -I test -I src -no-pie -Wl,-Ttext-segment=0x10000000 \
+             test/host_core1_test.c src/rv_core1.c src/rv_decode.c -lpthread -o core1test
+          ./core1test
+      - name: Every example, in a browser
+        run: |
+          pip install -q playwright && playwright install chromium --with-deps > /dev/null
+          python test/web_test.py
+
+  firmware:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -y -q gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib ninja-build > /dev/null
+      - name: Pico SDK
+        run: |
+          git clone -q --depth 1 -b 2.2.0 https://github.com/raspberrypi/pico-sdk /tmp/pico-sdk
+          git -C /tmp/pico-sdk submodule update -q --init --depth 1 lib/cyw43-driver lib/lwip lib/mbedtls lib/tinyusb
+      - name: Build
+        run: |
+          PICO_SDK_PATH=/tmp/pico-sdk cmake -S . -B build -G Ninja > /dev/null
+          ninja -C build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: picorv-lab-uf2
+          path: build/picorv_lab.uf2

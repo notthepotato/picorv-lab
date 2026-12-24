@@ -916,6 +916,14 @@ static void request_stop(uint8_t reason) {
     __dmb();
 }
 
+/* Pause while an ecall is sleeping or waiting for the console. One that has already done
+ * something (slept, or printed part of a string) must not start over at the next Run. */
+static void pause_in_ecall(uint8_t reason) {
+    if (def == DEF_SLEEP || def == DEF_STR) CTXW(CTX_PC) = CTXW(CTX_PC) + 4u;
+    c1 = C1_IDLE;
+    finish(RV_ST_PAUSED, reason);
+}
+
 void rvc_poll(void) {
     uint64_t now = time_us_64();
 
@@ -955,9 +963,7 @@ void rvc_poll(void) {
         now - run_since_us > (uint64_t)I.time_limit_ms * 1000u) {
         if (c1 == C1_BUSY) request_stop(RV_RS_TIMELIMIT);
         else if (c1 == C1_WAIT) {
-            if (def == DEF_SLEEP) CTXW(CTX_PC) = CTXW(CTX_PC) + 4u;
-            c1 = C1_IDLE;
-            finish(RV_ST_PAUSED, RV_RS_TIMELIMIT);
+            pause_in_ecall(RV_RS_TIMELIMIT);
         }
     }
 }
@@ -1095,9 +1101,7 @@ void rvc_stop(void) {
     if (c1 == C1_BUSY) {
         request_stop(RV_RS_STOPPED);
     } else if (c1 == C1_WAIT) {
-        if (def == DEF_SLEEP || def == DEF_STR) CTXW(CTX_PC) = CTXW(CTX_PC) + 4u;
-        c1 = C1_IDLE;
-        finish(RV_ST_PAUSED, RV_RS_STOPPED);
+        pause_in_ecall(RV_RS_STOPPED);
     }
 }
 

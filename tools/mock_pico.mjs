@@ -195,8 +195,7 @@ function finish(status, reason) {
   if (runTimer) { clearImmediate(runTimer); runTimer = null; }
   if (sleepTimer) { clearTimeout(sleepTimer); sleepTimer = null; }
   st.sleeping = false;
-  if (st.runStart) { st.runWall = Math.round((performance.now() - st.runStart) * 1000); st.wall += st.runWall; st.runStart = 0; }
-  st.runIns = st.instret - st.runIns0;
+  if (st.runStart) { st.runIns = st.instret - st.runIns0; st.runWall = Math.round((performance.now() - st.runStart) * 1000); st.wall += st.runWall; st.runStart = 0; }
   st.status = status; st.reason = reason;
   publish();
 }
@@ -445,7 +444,7 @@ setInterval(() => {
   while (messages.length) { const m = messages.shift(); c.sendText(JSON.stringify({ t: 'msg', lvl: m.lvl, op: 0, text: m.text })); }
   if (console_.length) { const s = console_.join(''); console_ = []; c.sendBin(Buffer.concat([Buffer.from([0x83]), Buffer.from(s)])); }
   if (c.lastSeq !== st.seq || (st.status === ST.RUNNING && Date.now() - (c.lastLive || 0) > 250)) {
-    if (st.status === ST.RUNNING) st.runIns = st.instret - st.runIns0;
+    if (st.status === ST.RUNNING && st.runStart) st.runIns = st.instret - st.runIns0;
     c.sendBin(stateBuf()); c.lastSeq = st.seq; c.lastLive = Date.now();
   }
 }, 10);

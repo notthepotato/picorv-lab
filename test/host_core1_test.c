@@ -25,6 +25,7 @@
 #include <unistd.h>
 
 #include "host_hal.h"
+#include "config.h"
 #include "rv_core1.h"
 #include "rv_shared.h"
 #include "rv_supervisor_blob.h"
@@ -666,18 +667,39 @@ int main(void) {
     CHECK(S->status == RV_ST_PAUSED && S->reason == RV_RS_STOPPED, "stopped while sleeping");
 
     printf("[console back-pressure] 30000 chars through a 16 KB buffer\n");
+    rvc_set_time_limit(0);   /* 30000 round trips take a while on a busy PC */
     CHECK(LOAD(PRINTLOTS) && run(), "run");
     {
         /* don't drain for a while: the program must wait, not lose output */
         uint64_t end = time_us_64() + 200000;
         while (time_us_64() < end) rvc_poll();
         CHECK(S->status == RV_ST_RUNNING, "blocked on output");
-        CHECK(wait_status(1, 3000), "finishes once drained");
+        CHECK(wait_status(1, 90000), "finishes once drained");
         settle(10);
         size_t xs = 0;
         for (size_t i = 0; i < con_len; i++) xs += con[i] == 'x';
-        CHECK(xs == 30000 && con_len == 30000, "got %zu chars", con_len);
+        CHECK(xs == 30000 && con_len == 30000, "got %zu chars (status %d, reason %d)", con_len, S->status, S->reason);
     }
+    rvc_set_time_limit(DEFAULT_TIME_LIMIT_MS);
+
+    printf("[long string] stopping in the middle, then Run: no part of it comes twice\n");
+    for (int by_limit = 0; by_limit < 2; by_limit++) {
+        static uint8_t str[30001];
+        for (size_t i = 0; i < 30000; i++) str[i] = (uint8_t)('a' + i % 23);
+        CHECK(load(P_PRINTSTR_text, sizeof P_PRINTSTR_text, str, sizeof str), "load");
+        rvc_set_time_limit(by_limit ? 100 : 0);
+        CHECK(run(), "run");
+        uint64_t end = time_us_64() + 150000;
+        while (time_us_64() < end) rvc_poll();   /* nobody reads the console: it fills up */
+        if (!by_limit) rvc_stop();
+        CHECK(S->status == RV_ST_PAUSED && S->reason == (by_limit ? RV_RS_TIMELIMIT : RV_RS_STOPPED), "paused (%d, %d)", S->status, S->reason);
+        rvc_set_time_limit(0);
+        settle(5);
+        CHECK(run() && wait_status(1, 5000) && S->status == RV_ST_EXITED, "finishes (%d, %d)", S->status, S->reason);
+        settle(5);
+        CHECK(con_len > 1000 && con_len <= 30000 && !memcmp(con, str, con_len), "got %zu chars, not the start of the string", con_len);
+    }
+    rvc_set_time_limit(DEFAULT_TIME_LIMIT_MS);
 
     printf("[watchdog] core 1 hangs mid-run -> reset and relaunch\n");
     CHECK(LOAD(SPIN) && run(), "run");

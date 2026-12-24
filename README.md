@@ -147,10 +147,17 @@ The steps, in order:
 
 ## Developing and testing
 
+GitHub Actions runs all the tests below on every push, and builds the firmware (the `.uf2` is under the
+run's Artifacts).
+
 - **Work on the web page without flashing:** `node tools/mock_pico.mjs`, then open
   http://localhost:8080. This is a stand-in Pico that runs your program in a
   JavaScript RV32 emulator, using the same protocol. It needs Node 18+ and no
   packages.
+- **Assembler against GNU as:** `node test/asm_vs_gnu.mjs`. Every instruction and pseudo-instruction with
+  random operands, labels, data and expressions has to give the same machine code, bit for bit. Needs
+  `binutils-riscv64-linux-gnu`.
+- **Every example in a browser,** against the mock Pico: `python3 test/web_test.py` (needs `playwright`).
 - **Decoder unit test:**
   `cc -I src -o test_decode test/test_decode.c src/rv_decode.c && ./test_decode`
 - **Core 0 + core 1 end-to-end test.** This runs the real `rv_core1.c` against
