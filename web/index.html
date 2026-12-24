@@ -6,22 +6,22 @@
 <title>PicoRV Lab</title>
 <style>
 :root {
-  --bg: #f6f7f9; --panel: #ffffff; --panel2: #f0f2f5; --border: #d9dde3; --text: #1d2330; --muted: #6b7383;
+  --bg: #f6f7f9; --panel: #ffffff; --panel2: #f0f2f5; --border: #d9dde3; --text: #1d2330; --muted: #5f6778;
   --accent: #2f6fde; --accent-text: #fff; --ok: #1f8a4c; --warn: #b7791f; --err: #c53030; --pc: #fff3bf; --pc-border: #f2c94c;
   --sel: #dbe7ff; --changed: #ffe58f; --code-bg: #ffffff; --gutter: #f3f4f6;
-  --tok-com: #8a929e; --tok-dir: #9c36b5; --tok-ins: #1c5bd6; --tok-reg: #b35c00; --tok-num: #0a7d6a; --tok-str: #a3362b; --tok-lbl: #2b8a3e;
+  --tok-com: #697180; --tok-dir: #9c36b5; --tok-ins: #1c5bd6; --tok-reg: #b35c00; --tok-num: #0a7d6a; --tok-str: #a3362b; --tok-lbl: #2b8a3e;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   --lh: 20px;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --bg: #15181e; --panel: #1d2129; --panel2: #252a34; --border: #343b48; --text: #e3e7ee; --muted: #949db0;
   --accent: #5b8ff0; --pc: #4a4120; --pc-border: #9c8226; --sel: #26364f; --changed: #5c4b12; --code-bg: #191c23; --gutter: #1f232b;
-  --tok-com: #6f7889; --tok-dir: #d08ff0; --tok-ins: #79a8ff; --tok-reg: #f0a35e; --tok-num: #5fd1b5; --tok-str: #f28b82; --tok-lbl: #7fd08a;
+  --tok-com: #8791a4; --tok-dir: #d08ff0; --tok-ins: #79a8ff; --tok-reg: #f0a35e; --tok-num: #5fd1b5; --tok-str: #f28b82; --tok-lbl: #7fd08a;
 } }
 :root[data-theme="dark"] {
   --bg: #15181e; --panel: #1d2129; --panel2: #252a34; --border: #343b48; --text: #e3e7ee; --muted: #949db0;
   --accent: #5b8ff0; --pc: #4a4120; --pc-border: #9c8226; --sel: #26364f; --changed: #5c4b12; --code-bg: #191c23; --gutter: #1f232b;
-  --tok-com: #6f7889; --tok-dir: #d08ff0; --tok-ins: #79a8ff; --tok-reg: #f0a35e; --tok-num: #5fd1b5; --tok-str: #f28b82; --tok-lbl: #7fd08a;
+  --tok-com: #8791a4; --tok-dir: #d08ff0; --tok-ins: #79a8ff; --tok-reg: #f0a35e; --tok-num: #5fd1b5; --tok-str: #f28b82; --tok-lbl: #7fd08a;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -36,7 +36,7 @@ button.danger { color: var(--err); }
 select, input[type=text], input[type=number] { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; }
 kbd { font: 11px var(--mono); border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; color: var(--muted); }
 header { display: flex; align-items: center; gap: 14px; padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
-.brand { font-weight: 700; font-size: 16px; letter-spacing: .2px; }
+.brand { margin: 0; font-weight: 700; font-size: 16px; letter-spacing: .2px; }
 .brand small { font-weight: 400; color: var(--muted); font-size: 12px; margin-left: 6px; }
 nav.tabs { display: flex; gap: 2px; background: var(--panel2); padding: 3px; border-radius: 8px; }
 nav.tabs button { border: 0; background: transparent; padding: 5px 14px; border-radius: 6px; }
@@ -47,7 +47,12 @@ nav.tabs button.active { background: var(--panel); box-shadow: 0 1px 2px rgba(0,
 .dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.err { background: var(--err); }
 #banner { padding: 8px 14px; background: #fff4e5; color: #7a4b00; border-bottom: 1px solid #f0c987; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 #banner.err { background: #fde8e8; color: #8a1c1c; border-color: #f3b4b4; }
-@media (prefers-color-scheme: dark) { #banner { background: #3a2c12; color: #f5d08a; border-color: #6b5220; } #banner.err { background: #3d1d1d; color: #f5b5b5; border-color: #6e2c2c; } }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) #banner { background: #3a2c12; color: #f5d08a; border-color: #6b5220; }
+  :root:not([data-theme="light"]) #banner.err { background: #3d1d1d; color: #f5b5b5; border-color: #6e2c2c; }
+}
+:root[data-theme="dark"] #banner { background: #3a2c12; color: #f5d08a; border-color: #6b5220; }
+:root[data-theme="dark"] #banner.err { background: #3d1d1d; color: #f5b5b5; border-color: #6e2c2c; }
 main { flex: 1; min-height: 0; display: flex; }
 main > section { flex: 1; min-width: 0; min-height: 0; display: none; flex-direction: column; }
 main > section.active { display: flex; }
@@ -166,7 +171,7 @@ dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16
 </head>
 <body>
 <header>
-  <div class="brand">PicoRV Lab<small id="tagline">RISC-V on the real Hazard3 core</small></div>
+  <h1 class="brand">PicoRV Lab<small id="tagline">RISC-V on the real Hazard3 core</small></h1>
   <nav class="tabs">
     <button data-tab="editor" class="active">Editor</button>
     <button data-tab="sim">Simulator</button>
@@ -181,8 +186,8 @@ dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16
   <section id="tab-editor" class="active">
     <div class="toolbar">
       <button id="btnAssemble" class="primary" title="Ctrl+Enter">Assemble &amp; Simulate</button>
-      <select id="examples" title="Programs to try"><option value="">Examples...</option></select>
-      <select id="exercises" title="Write a function, and have it checked"></select>
+      <select id="examples" aria-label="Example programs" title="Programs to try"><option value="">Examples...</option></select>
+      <select id="exercises" aria-label="Exercises" title="Write a function, and have it checked"></select>
       <button id="btnOpen">Open .s</button>
       <button id="btnDownload">Download .s</button>
       <button id="btnShare" title="Copy a link that opens this program in a browser, without a Pico">Copy link</button>
@@ -198,7 +203,7 @@ dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16
       <div class="gutter" id="gutter"><div class="gutter-inner" id="gutterInner"></div></div>
       <div class="code-area">
         <pre id="hl" aria-hidden="true"></pre>
-        <textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off"></textarea>
+        <textarea id="code" aria-label="Your program" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off"></textarea>
       </div>
     </div>
     <div class="errors" id="asmErrors"></div>
@@ -3070,7 +3075,7 @@ function buildHelp() {
   const ecalls = ECALLS.map(([n, name, a, d]) => `<tr><td><code>${n}</code></td><td><code>${name}</code></td><td>${esc(a)}</td><td>${esc(d)}</td></tr>`).join('');
 
   $('#help').innerHTML = `
-<h1 style="margin-top:0">PicoRV Lab help</h1>
+<h2 style="margin-top:0">PicoRV Lab help</h2>
 <div class="toc"><a href="#h-quick">Quick start</a><a href="#h-mem">Memory</a><a href="#h-ecall">Ecalls</a><a href="#h-ins">Instructions</a>
 <a href="#h-pseudo">Pseudo-instructions</a><a href="#h-dir">Directives</a><a href="#h-regs">Registers</a><a href="#h-err">Errors</a>
 <a href="#h-keys">Shortcuts</a><a href="#h-how">How it works</a><a href="#h-venus">vs. Venus</a></div>
